@@ -189,7 +189,7 @@ folder_readme printer   "What the TRS-80 prints, if the printer is on in SDLTRS'
 # BMTRS80 puts in drive :0 for those models.
 if ! "$SRC_DIR/tools/get_ldos.sh" "$STAGING_DIR"
 then
-    echo "LDOS 5.3.1 could not be fetched (it is cached once it has been)." >&2
+    echo "LDOS 5.3.1 could not be put on the card." >&2
     exit 1
 fi
 # The ROMs: Tandy's are copyrighted, so the user copies them here

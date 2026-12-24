@@ -263,7 +263,7 @@ if [ -z "$LSDOS" ]; then
     LSDOS=$HOME/.cache/bmtrs80/ld4-631.zip
     if [ ! -f "$LSDOS" ]; then
         mkdir -p "$(dirname "$LSDOS")"
-        curl -sfL -o "$LSDOS.part" https://tim-mann.org/trs80/ld4-631.zip && mv "$LSDOS.part" "$LSDOS"
+        curl -sfL --connect-timeout 20 --max-time 60 -o "$LSDOS.part" https://tim-mann.org/trs80/ld4-631.zip && mv "$LSDOS.part" "$LSDOS"
     fi
 fi
 if [ "$LSDOS" != none ] && [ -f "$LSDOS" ]; then

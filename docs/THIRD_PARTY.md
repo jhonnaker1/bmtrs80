@@ -16,7 +16,7 @@ Compiled into SDLTRS are a free Model 4P boot ROM written by Peter W. Cervasio f
 
 Tandy's ROMs (Microsoft's BASIC is in them) are not included: the user supplies them (see [ROMS.txt](ROMS.txt)). BMTRS80 reads them under SDLTRS's file names or the chips' names in [MAME](https://www.mamedev.org/)'s `trs80l2`, `trs80m3`, `trs80m4` and `trs80m4p` sets; no MAME code is used.
 
-LDOS 5.3.1 for the Model I and III (`ld1-531.zip`, `ld3-531.zip` from [Tim Mann's Misosys page](https://tim-mann.org/misosys.html)) is on the SD card, in its `disks` folder ([`tools/get_ldos.sh`](../tools/get_ldos.sh) fetches it and checks it): Roy Soltoff and William Schroeder each grant free permission to everyone to download, use and redistribute it, provided their notice is retained; it is in [`licenses/ldos.txt`](../sdcard/licenses/README.txt) on the card.
+LDOS 5.3.1 for the Model I and III (`ld1-531.zip`, `ld3-531.zip` from [Tim Mann's Misosys page](https://tim-mann.org/misosys.html)) is on the SD card, in its `disks` folder (kept in [`third_party/ldos`](../third_party/ldos/README.md); [`tools/get_ldos.sh`](../tools/get_ldos.sh) checks it): Roy Soltoff and William Schroeder each grant free permission to everyone to download, use and redistribute it, provided their notice is retained; it is in [`licenses/ldos.txt`](../sdcard/licenses/README.txt) on the card.
 
 LS-DOS 6.3.1 for the Model 4 is not included. Roy Soltoff and William Schroeder let anyone download, use and redistribute it ([Tim Mann's Misosys page](https://tim-mann.org/misosys.html)), but its disk image also has Microsoft's Model 4 BASIC and the Model 4P's `MODELA/III` file (with Microsoft's Model III BASIC), which they don't own. The PC tests fetch it from Tim Mann's site to boot it.
 

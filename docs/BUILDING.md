@@ -180,6 +180,7 @@ with `tools/gen_webui_assets.py` whenever an asset changes.
 | `sdcard/`                    | Files for the SD card                       |
 | `third_party/sdltrs`         | SDLTRS (submodule)                          |
 | `third_party/circle-stdlib`  | Circle and newlib (submodule)               |
+| `third_party/ldos`           | LDOS 5.3.1, for the SD card                 |
 | `src/av/`                    | Shared Pi 4/5 video, ARM scaling / CRT shader and sound |
 | `src/v3d/`                   | Shared Pi 4/5 GPU driver and CRT rendering  |
 | `src/kms/common/`            | Shared Pi 4/5 filter kernels and mode calculations |
