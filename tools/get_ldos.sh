@@ -23,7 +23,10 @@ mkdir -p "$CACHE" "$DIR/disks" "$DIR/licenses"
 fetch() {
     local zip=$1 sha=$2
     if [ ! -f "$CACHE/$zip" ]; then
-        curl -sfL -o "$CACHE/$zip.part" "https://tim-mann.org/trs80/$zip"
+        # Tries again if the site doesn't answer: a build needs these.
+        curl -sSfL --retry 5 --retry-all-errors --retry-delay 5 \
+             --connect-timeout 20 --max-time 120 \
+             -o "$CACHE/$zip.part" "https://tim-mann.org/trs80/$zip"
         mv "$CACHE/$zip.part" "$CACHE/$zip"
     fi
     if [ "$(shasum -a 256 "$CACHE/$zip" | cut -d' ' -f1)" != "$sha" ]; then

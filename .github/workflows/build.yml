@@ -55,6 +55,15 @@ jobs:
           path: ~/.cache/bmtrs80/toolchains
           key: arm-gnu-toolchain-15.2.rel1-arm-none-eabi-aarch64-none-elf
 
+      # From Tim Mann's site (tools/get_ldos.sh, which checks them).
+      - name: Cache LDOS 5.3.1
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cache/bmtrs80/ld1-531.zip
+            ~/.cache/bmtrs80/ld3-531.zip
+          key: ldos-5.3.1
+
       - name: Build ${{ matrix.board }}
         run: ./build_sdcard.sh ${{ matrix.board }} --skip-tests
 
