@@ -318,6 +318,8 @@ mkdir -p "$OUT/media/disks" "$OUT/media/cassettes"
 dd if=/dev/zero of="$OUT/media/disks/a.dsk" bs=2560 count=35 2>/dev/null
 cp "$OUT/media/disks/a.dsk" "$OUT/media/disks/b.dsk"
 printf 'cassette' > "$OUT/media/cassettes/t.cas"
+# The same file in capitals, as FAT has it; Linux needs one of that name.
+[ -e "$OUT/media/disks/A.DSK" ] || cp "$OUT/media/disks/a.dsk" "$OUT/media/disks/A.DSK"
 run media 60 "" "$(job 100 'insert d0 | ./disks/a.dsk')$(job 120 'insert d1 | ./disks/b.dsk')$(job 140 'insert d2 | ./disks/A.DSK')$(job 160 'insert d2 | ./cassettes/t.cas')$(job 180 'insert d2 | ./disks/none.dsk')$(job 200 'insert d9 | ./disks/a.dsk')$(job 220 'insert cas | ./cassettes/t.cas')$(job 240 media)$(job 260 'eject d1')$(job 280 'eject d1')$(key $F12 300)$(job 320 media)$(job 340 'eject d0')360 text\n400 quit\n"
 check_log media '"id":"d0","name":"Drive :0","kind":"floppy","inserted":true,"image":"[^"]*disks/a\.dsk"' "a disk in drive :0"
 check_log media '"id":"d1","name":"Drive :1","kind":"floppy","inserted":true,"image":"[^"]*disks/b\.dsk"' "another in drive :1"
