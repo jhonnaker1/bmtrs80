@@ -69,6 +69,17 @@ int bmtrs80_usb_path(const char *path, char *out, size_t size)
 	return -1;
 }
 
+const char *bmtrs80_menu_path(const char *path, char *buf, size_t size)
+{
+	if (strncasecmp(path, "SD:/", 4) == 0)
+		return path + 3;
+	if (strncasecmp(path, "USB", 3) == 0 && strchr(path, ':') != NULL) {
+		snprintf(buf, size, "/%s", path);
+		return buf;
+	}
+	return path;
+}
+
 int bmtrs80_usb_stick_of(const char *path)
 {
 	char real[1024];

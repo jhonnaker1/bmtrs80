@@ -29,11 +29,12 @@
 // clicking the name does the most common one (open a folder, run, edit).
 //
 
-import { $, fmtBytes, normPath, parentPath } from "./util.js";
+import { $, fmtBytes, normPath, parentPath, tableSort } from "./util.js";
 import * as api from "./api.js";
 import { openEditor } from "./editor.js";
 import { toggleMenu } from "./menu.js";
 import { canRun } from "./machine.js";
+import { insertActions, loadDrivesInUse } from "./media.js";
 
 // The SD card's volume; the USB sticks are "USB", "USB2" and "USB3".
 const SD_VOL = "SD";
@@ -44,8 +45,8 @@ let fbPath = "/";
 let fbNames = new Set(); // file names in the current folder (for overwrite checks)
 
 const FILE_ICONS = {
-  dsk: "▣", do: "▣", po: "▣", nib: "▣", woz: "▣", "2mg": "▣", "2img": "▣",
-  hdv: "▣", shk: "▤", sdk: "▤", txt: "≣", zip: "▤",
+  dsk: "▣", dmk: "▣", jv1: "▣", jv3: "▣", hdv: "▣", cas: "◎", cpt: "◎",
+  wav: "◎", cmd: "▶", t8s: "◷", png: "▧", txt: "≣", zip: "▤",
 };
 
 const extOf = (name) => (name.split(".").pop() || "").toLowerCase();
@@ -56,7 +57,7 @@ function isRunnable(name) {
 }
 
 // Disk images are started: put in the drive that boots them, and the
-// machine restarted (emu_autostart_interrupt in src/port/platform.c).
+// machine restarted; programs are run (emu_autostart_interrupt in src/port/platform.c).
 const runVerb = (name) => "Start";
 
 function fileIcon(name, isDir) {
@@ -141,6 +142,7 @@ function rowActions(e, path) {
   if (!e.dir && isRunnable(e.name)) {
     items.push({ label: runVerb(e.name), run: () => runFile(path, e.name) });
   }
+  if (!e.dir) items.push(...insertActions(e, fbVol, path, showStatus));
   if (!e.dir && e.edit) {
     items.push({ label: "Edit…", run: () => editFile(path, e.name) });
   }
@@ -156,15 +158,14 @@ function rowActions(e, path) {
 }
 
 function actionsButton(e, path) {
-  const items = rowActions(e, path);
-  if (!items.length) return null;
+  if (!rowActions(e, path).length) return null;
   const b = document.createElement("button");
   b.className = "btn act-btn";
   b.textContent = "Actions ▾";
   b.title = "Actions for " + e.name;
   b.setAttribute("aria-haspopup", "menu");
   b.setAttribute("aria-expanded", "false");
-  b.addEventListener("click", () => toggleMenu(b, items));
+  b.addEventListener("click", () => toggleMenu(b, rowActions(e, path)));
   return b;
 }
 
@@ -174,51 +175,14 @@ const shortTime = (mtime) => mtime.slice(0, 16).replace("T", " ");
 
 // ---- sorting ----
 
-// Each column's first direction: names A–Z, sizes and dates largest and
-// newest first (so new uploads come to the top).
-const SORT_FIRST_DIR = { name: 1, size: -1, mtime: -1 };
-const SORT_STORE = "bma800xl.files.sort";
-
-// Remembered in this browser only; any problem with storage just means
-// sorting by name.
-function loadSort() {
-  try {
-    const s = JSON.parse(localStorage.getItem(SORT_STORE));
-    if (s && SORT_FIRST_DIR[s.key] && (s.dir === 1 || s.dir === -1)) return s;
-  } catch (e) {
-    /* no storage */
-  }
-  return { key: "name", dir: 1 };
-}
-
-let fbSort = loadSort();
-
-function setSort(key, dir) {
-  fbSort = { key, dir };
-  try {
-    localStorage.setItem(SORT_STORE, JSON.stringify(fbSort));
-  } catch (e) {
-    /* no storage */
-  }
-  showSort();
-  if (fbListing) renderListing();
-}
-
-// A header click sorts by that column, or turns the order round if it
-// already does.
-function sortBy(key) {
-  setSort(key, fbSort.key === key ? -fbSort.dir : SORT_FIRST_DIR[key]);
-}
-
-function showSort() {
-  for (const b of document.querySelectorAll(".fb-sort-h")) {
-    const on = b.dataset.sort === fbSort.key;
-    b.parentElement.setAttribute("aria-sort",
-      on ? (fbSort.dir === 1 ? "ascending" : "descending") : "none");
-    b.dataset.arrow = on ? (fbSort.dir === 1 ? "▲" : "▼") : "";
-  }
-  $("fb-sort").value = fbSort.key + ":" + fbSort.dir;
-}
+const { state: fbSort, init: initFileSort } = tableSort({
+  view: "view-files",
+  picker: "fb-sort",
+  storageKey: "bma800xl.files.sort",
+  firstDir: { name: 1, size: -1, mtime: -1 },
+  initial: { key: "name", dir: 1 },
+  onChange: () => { if (fbListing) renderListing(); },
+});
 
 // Folders stay above files; within each, by the chosen column, then by name.
 function compareEntries(a, b) {
@@ -276,6 +240,7 @@ export async function loadDir(path, vol = volFromHash()) {
   path = normPath(path);
   fbVol = vol;
   renderDrives();
+  loadDrivesInUse().catch(() => {});  // for the Actions
   $("fb-up").disabled = path === "/";
   $("fb-status").className = "msg";
   $("fb-status").textContent = "Loading…";
@@ -432,10 +397,11 @@ async function deleteEntry(path, name, isDir) {
 // A folder or file name is one path segment; the device checks the rest.
 const hasSlash = (name) => /[\/\\]/.test(name);
 
-function showError(text) {
-  $("fb-status").className = "msg err";
+function showStatus(text, isErr = false) {
+  $("fb-status").className = isErr ? "msg err" : "msg";
   $("fb-status").textContent = text;
 }
+const showError = (text) => showStatus(text, true);
 
 async function makeFolder() {
   const input = prompt("New folder name:");
@@ -578,15 +544,7 @@ export function initFiles() {
   dropTarget($("fb-drop"));
   dropTarget($("fb-card"));
 
-  for (const b of document.querySelectorAll(".fb-sort-h")) {
-    b.type = "button";
-    b.addEventListener("click", () => sortBy(b.dataset.sort));
-  }
-  $("fb-sort").addEventListener("change", (e) => {
-    const [key, dir] = e.target.value.split(":");
-    setSort(key, Number(dir));
-  });
-  showSort();
+  initFileSort();
 }
 
 // Files dropped on `el` upload to the current folder. Only file drags are

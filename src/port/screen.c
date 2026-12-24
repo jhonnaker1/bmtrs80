@@ -23,6 +23,7 @@
 #include "SDL.h"
 #include "../host.h"
 #include "bmtrs80.h"
+#include "profiles.h"
 
 static const char *const palette_names[BMTRS80_PALETTES] = {
 	"As SDLTRS Draws It", "Green Screen", "Amber Screen", "Paper White"
@@ -44,7 +45,7 @@ static int bottom_dirty;
 int bmtrs80_palette(void)
 {
 	if (palette < 0) {
-		palette = host_option_int("palette", 0);
+		palette = bmtrs80_option_int("palette", 0);
 		if (palette < 0 || palette >= BMTRS80_PALETTES)
 			palette = 0;
 	}

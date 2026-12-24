@@ -18,6 +18,7 @@ tools/hostsim/out/
 tools/pi4scaler/build/
 tools/pi4scaler/out/
 tools/pi4kms/build/
+tools/cardcache/build/
 tools/v3dshader/v3dshader
 tools/v3dshader/*.spv
 sdcard_out/
@@ -25,6 +26,9 @@ sdcard_out/
 # Raspberry Pi firmware shipped on the SD card
 !sdcard/firmware/start.elf
 !sdcard/firmware/start4.elf
+
+# Python
+__pycache__/
 
 # Local files
 docs/a*/*.md

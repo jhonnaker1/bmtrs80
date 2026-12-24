@@ -51,6 +51,8 @@ jobs:
           tools/hostsim/run_tests.sh
           tools/pi4kms/run_tests.sh
           tools/pi4scaler/run_tests.sh
+          tools/cardcache/run_tests.sh
+          python3 tools/update/test/run_tests.py
 
   build:
     needs: validate
@@ -109,6 +111,12 @@ jobs:
           pattern: sdcard-*
           path: build/sdcard
           merge-multiple: true
+
+      # Again, now that every board's kernel is here.
+      - name: Make the updater's manifest
+        run: |
+          python3 tools/update/gen_update_manifest.py release \
+            --stage build/sdcard --version "v$(tools/version.sh --semver)"
 
       - name: Check the release files
         run: ./check_release_files.sh --release

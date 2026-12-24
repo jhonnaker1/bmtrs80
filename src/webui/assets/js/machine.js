@@ -27,7 +27,7 @@
 import * as api from "./api.js";
 
 // Nothing is offered until the device has answered.
-let current = { name: "", settings: "", run: new Set() };
+let current = { name: "", settings: "", run: new Set(), disk: {} };
 
 // Takes the machine from a /api/status answer.
 export function setMachine(status) {
@@ -36,6 +36,7 @@ export function setMachine(status) {
     name: (status && status.machine) || "",
     settings: caps.settings || "",
     run: new Set((caps.run || []).map((t) => String(t).toLowerCase())),
+    disk: caps.disk || {},
   };
 }
 
@@ -62,3 +63,8 @@ export const mainSettingsFile = () => current.settings;
 
 // Whether Autostart accepts files with this extension.
 export const canRun = (ext) => current.run.has(String(ext).toLowerCase());
+
+// The kind of drive that takes files with this extension: "floppy", "cas",
+// or undefined.
+export const diskKind = (ext) =>
+  Object.keys(current.disk).find((kind) => current.disk[kind].includes(String(ext).toLowerCase()));

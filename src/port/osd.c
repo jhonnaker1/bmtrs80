@@ -437,6 +437,13 @@ static void draw_item(int row, const struct osd_item *item, int highlight)
 	put_text(0, row, line, fg, bg);
 }
 
+static int (*menu_changed)(void);
+
+void osd_menu_watch(int (*changed)(void))
+{
+	menu_changed = changed;
+}
+
 int osd_menu(const char *title, const struct osd_item *items, int n, int *selected)
 {
 	int sel = selected != NULL ? *selected : 0;
@@ -470,7 +477,9 @@ int osd_menu(const char *title, const struct osd_item *items, int n, int *select
 		if (top + LIST_ROWS < n)
 			put_text(OSD_COLS - 1, LIST_TOP + LIST_ROWS, "v", C_DIM, C_BG);
 
-		key = osd_read_key();
+		do
+			key = osd_poll_key(TRUE);
+		while (key == OSD_KEY_NONE && (menu_changed == NULL || !menu_changed()));
 		switch (key) {
 		case OSD_KEY_UP: step = -1; break;
 		case OSD_KEY_DOWN: step = 1; break;
@@ -644,14 +653,34 @@ void osd_info(const char *title, const char *text)
 
 int osd_confirm(const char *title, const char *question)
 {
-	struct osd_item items[4] = {
-		{question, NULL, OSD_ITEM_LABEL, -1},
-		{"", NULL, OSD_ITEM_LABEL, -1},
-		{"Yes", NULL, 0, 1},
-		{"No", NULL, 0, 0},
-	};
-	int sel = 3;
-	return osd_menu(title, items, 4, &sel) == 1;
+	/* The question, broken at spaces to fit the screen. */
+	enum { LINES = 8, WIDTH = OSD_COLS - 2 };
+	char line[LINES][WIDTH + 1];
+	struct osd_item items[LINES + 3];
+	int n = 0, sel;
+	memset(items, 0, sizeof items);
+	while (*question != '\0' && n < LINES) {
+		int len = (int) strlen(question);
+		if (len > WIDTH)
+			for (len = WIDTH; len > 1 && question[len] != ' '; len--)
+				;
+		snprintf(line[n], sizeof line[n], "%.*s", len, question);
+		items[n].text = line[n];
+		items[n].flags = OSD_ITEM_LABEL;
+		items[n].id = -1;
+		n++;
+		question += len;
+		question += strspn(question, " ");
+	}
+	items[n].text = "";
+	items[n].flags = OSD_ITEM_LABEL;
+	items[n++].id = -1;
+	items[n].text = "Yes";
+	items[n++].id = 1;
+	items[n].text = "No";
+	sel = n;
+	items[n++].id = 0;
+	return osd_menu(title, items, n, &sel) == 1;
 }
 
 /* ---- File browser ------------------------------------------------------------- */

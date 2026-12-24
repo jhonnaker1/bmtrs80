@@ -1,0 +1,431 @@
+diff --git a/include/circle/usb/dwhcidevice.h b/include/circle/usb/dwhcidevice.h
+index 33b15c7c..960ae6ec 100644
+--- a/include/circle/usb/dwhcidevice.h
++++ b/include/circle/usb/dwhcidevice.h
+@@ -32,6 +32,7 @@
+ #include <circle/usb/dwhciregister.h>
+ #include <circle/usb/dwhci.h>
+ #include <circle/usb/usb.h>
++#include <circle/ptrlistfiq.h>
+ #include <circle/spinlock.h>
+ #include <circle/mphi.h>
+ #include <circle/sysconfig.h>
+@@ -123,6 +124,8 @@ private:
+ 	static void TimerStub (TKernelTimerHandle hTimer, void *pParam, void *pContext);
+ #endif
+ 
++	void SplitRetry (void);
++
+ 	unsigned AllocateChannel (void);
+ 	void FreeChannel (unsigned nChannel);
+ 
+@@ -166,6 +169,9 @@ private:
+ 	CDWHCIRootPort m_RootPort;
+ 	volatile boolean m_bRootPortEnabled;
+ 
++	CPtrListFIQ m_SplitRetryList;
++	CSpinLock m_SplitSpinLock;
++
+ 	unsigned m_nRecoveryAttempts;		// number of retries so far
+ 	unsigned m_nRecoveryRetryAtTicks;	// tick count (HZ units) at which the next retry is allowed
+ 	boolean  m_bRecoveryGiveUp;		// set once the retry limit has been reached
+diff --git a/include/circle/usb/dwhcixferstagedata.h b/include/circle/usb/dwhcixferstagedata.h
+index b15200b3..7ab5ee13 100644
+--- a/include/circle/usb/dwhcixferstagedata.h
++++ b/include/circle/usb/dwhcixferstagedata.h
+@@ -2,7 +2,7 @@
+ // dwhcixferstagedata.h
+ //
+ // Circle - A C++ bare metal environment for Raspberry Pi
+-// Copyright (C) 2014-2022  R. Stange <rsta2@o2online.de>
++// Copyright (C) 2014-2026  R. Stange <rsta2@gmx.net>
+ // 
+ // This program is free software: you can redistribute it and/or modify
+ // it under the terms of the GNU General Public License as published by
+@@ -68,6 +68,14 @@ public:
+ 
+ 	boolean IsSplit (void) const;
+ 	boolean IsSplitComplete (void) const;
++
++	// try to get the exclusive right to have a split transaction outstanding on a single TT
++	// returns TRUE if this stage owns the right (also if it did already before or if the
++	// right is not required, because the TT is not shared)
++	boolean TryAcquireSplit (void);
++	// give the exclusive split right back (also done on destruction)
++	void ReleaseSplit (void);
++
+ 	u8 GetHubAddress (void) const;
+ 	u8 GetHubPortAddress (void) const;
+ 	u8 GetSplitPosition (void) const;
+@@ -95,6 +103,7 @@ private:
+ 
+ 	boolean		 m_bSplitTransaction;
+ 	boolean		 m_bSplitComplete;
++	boolean		 m_bSplitOwner;
+ 
+ 	CUSBDevice	*m_pDevice;			// cached from *pURB
+ 	CUSBEndpoint	*m_pEndpoint;
+diff --git a/include/circle/usb/usbdevice.h b/include/circle/usb/usbdevice.h
+index fed4e4b5..267dec31 100644
+--- a/include/circle/usb/usbdevice.h
++++ b/include/circle/usb/usbdevice.h
+@@ -66,6 +66,12 @@ public:
+ 	u8 GetHubAddress (void) const;		// xHCI: slot ID
+ 	u8 GetHubPortNumber (void) const;
+ 	CUSBDevice *GetTTHubDevice (void) const;
++	boolean IsSingleTT (void) const;	// TT hub has a single transaction translator
++
++	// Only one split transaction at a time may use a single transaction translator (TT).
++	// Called for the TT hub device. Returns TRUE if the right has been acquired.
++	boolean TryAcquireTT (void);
++	void ReleaseTT (void);
+ 
+ 	CUSBEndpoint *GetEndpoint0 (void) const;
+ 	CUSBHostController *GetHost (void) const;
+@@ -117,6 +123,8 @@ private:
+ 	u8		    m_ucHubAddress;
+ 	u8		    m_ucHubPortNumber;
+ 	CUSBDevice	   *m_pTTHubDevice;
++	boolean		    m_bSingleTT;
++	volatile int	    m_nTTBusy;		// 1, while a split transaction uses the TT
+ 
+ 	TUSBDeviceDescriptor	    *m_pDeviceDesc;
+ 	TUSBConfigurationDescriptor *m_pConfigDesc;
+diff --git a/include/circle/usb/usbstandardhub.h b/include/circle/usb/usbstandardhub.h
+index 33a07337..b4443395 100644
+--- a/include/circle/usb/usbstandardhub.h
++++ b/include/circle/usb/usbstandardhub.h
+@@ -2,7 +2,7 @@
+ // usbstandardhub.h
+ //
+ // Circle - A C++ bare metal environment for Raspberry Pi
+-// Copyright (C) 2014-2021  R. Stange <rsta2@o2online.de>
++// Copyright (C) 2014-2026  R. Stange <rsta2@gmx.net>
+ // 
+ // This program is free software: you can redistribute it and/or modify
+ // it under the terms of the GNU General Public License as published by
+diff --git a/lib/usb/dwhcidevice.cpp b/lib/usb/dwhcidevice.cpp
+index 66033b48..513f1bd0 100644
+--- a/lib/usb/dwhcidevice.cpp
++++ b/lib/usb/dwhcidevice.cpp
+@@ -83,6 +83,8 @@ CDWHCIDevice::CDWHCIDevice (CInterruptSystem *pInterruptSystem, CTimer *pTimer,
+ 	m_WaitBlockSpinLock (TASK_LEVEL),
+ 	m_RootPort (this),
+ 	m_bRootPortEnabled (FALSE),
++	m_SplitRetryList (DWHCI_MAX_CHANNELS),
++	m_SplitSpinLock (MAX_TARGET_LEVEL),
+ 	m_nRecoveryAttempts (0),
+ 	m_nRecoveryRetryAtTicks (0),
+ 	m_bRecoveryGiveUp (FALSE),
+@@ -962,11 +964,13 @@ void CDWHCIDevice::QueueDelayedTransaction (CDWHCITransferStageData *pStageData)
+ 		CDWHCIFrameScheduler *pFrameScheduler = pStageData->GetFrameScheduler ();
+ 		assert (pFrameScheduler != 0);
+ 		pFrameScheduler->PeriodicDelay (usFrameOffset);
+-		usFrameNumber = pFrameScheduler->GetFrameNumber ();
+ 
+ 		pStageData->SetState (StageStateStartSplit);
+ 		pStageData->SetSplitComplete (FALSE);
+ 		pFrameScheduler->StartSplit ();
++
++		// must be called after StartSplit(), to avoid a Start-Split in micro-frame 6
++		usFrameNumber = pFrameScheduler->GetFrameNumber ();
+ 	}
+ 	else
+ 	{
+@@ -985,9 +989,30 @@ void CDWHCIDevice::QueueDelayedTransaction (CDWHCITransferStageData *pStageData)
+ void CDWHCIDevice::StartTransaction (CDWHCITransferStageData *pStageData)
+ {
+ 	assert (pStageData != 0);
++
++	if (   pStageData->IsSplit ()
++	    && !pStageData->TryAcquireSplit ())
++	{
++		m_SplitSpinLock.Acquire ();
++
++		TPtrListElement *pPrevElement = 0;
++		TPtrListElement *pElement = m_SplitRetryList.GetFirst ();
++		while (pElement != 0)						// find last element
++		{
++			pPrevElement = pElement;
++			pElement = m_SplitRetryList.GetNext (pElement);
++		}
++
++		m_SplitRetryList.InsertAfter (pPrevElement, pStageData);	// append to list
++
++		m_SplitSpinLock.Release ();
++
++		return;
++	}
++
+ 	unsigned nChannel = pStageData->GetChannelNumber ();
+ 	assert (nChannel < m_nChannels);
+-	
++
+ 	// channel must be disabled, if not already done but controller
+ 	CDWHCIRegister Character (DWHCI_HOST_CHAN_CHARACTER (nChannel));
+ 	Character.Read ();
+@@ -1390,6 +1415,8 @@ void CDWHCIDevice::ChannelInterruptHandler (unsigned nChannel)
+ 
+ 	ContinueIsochronousOutSplit:
+ 	LeaveCompleteSplit:
++		pStageData->ReleaseSplit ();
++
+ 		if (!pStageData->IsStageComplete ())
+ 		{
+ 			if (   !pStageData->IsPeriodic ()
+@@ -1501,6 +1528,29 @@ void CDWHCIDevice::SOFInterruptHandler (void)
+ 		}
+ #endif
+ 
++		if (   pStageData->IsSplit ()
++		    && !pStageData->TryAcquireSplit ())
++		{
++			// Reschedule the Start-Split, so that the frame scheduler state (e.g.
++			// the micro-frame, which is used to compute the Complete-Split tries)
++			// matches the new start time. This must be done in the next frame at
++			// the earliest, otherwise this stage would be dequeued again at once.
++			CDWHCIFrameScheduler *pFrameScheduler = pStageData->GetFrameScheduler ();
++			assert (pFrameScheduler != 0);
++
++			pFrameScheduler->StartSplit ();
++
++			u16 usNextFrame = pFrameScheduler->GetFrameNumber ();
++			if (usNextFrame == usFrameNumber)
++			{
++				usNextFrame = (usNextFrame+1) & DWHCI_MAX_FRAME_NUMBER;
++			}
++
++			m_TransactionQueue.Enqueue (pStageData, usNextFrame);
++
++			continue;
++		}
++
+ 		unsigned nChannel = AllocateChannel ();
+ 		assert (nChannel < m_nChannels);	// too many parallel transactions otherwise
+ 
+@@ -1566,6 +1616,8 @@ void CDWHCIDevice::InterruptHandler (void)
+ 
+ 			nChannelMask <<= 1;
+ 		}
++
++		SplitRetry ();
+ 	}
+ 
+ 	if (IsPlugAndPlay ())
+@@ -1690,6 +1742,60 @@ void CDWHCIDevice::TimerStub (TKernelTimerHandle /* hTimer */, void *pParam, voi
+ 
+ #endif
+ 
++void CDWHCIDevice::SplitRetry (void)
++{
++	// Try each waiting stage once. StartTransaction() re-queues those, which still have
++	// to wait for their transaction translator.
++	m_SplitSpinLock.Acquire ();
++
++	unsigned nWaiting = 0;
++	for (TPtrListElement *pElement = m_SplitRetryList.GetFirst ();
++	     pElement != 0;
++	     pElement = m_SplitRetryList.GetNext (pElement))
++	{
++		nWaiting++;
++	}
++
++	m_SplitSpinLock.Release ();
++
++	while (nWaiting-- > 0)
++	{
++		m_SplitSpinLock.Acquire ();
++
++		CDWHCITransferStageData *pStageData = 0;
++		TPtrListElement *pElement = m_SplitRetryList.GetFirst ();
++		if (pElement != 0)
++		{
++			pStageData = (CDWHCITransferStageData *) m_SplitRetryList.GetPtr (pElement);
++			assert (pStageData != 0);
++
++			m_SplitRetryList.Remove (pElement);
++		}
++
++		m_SplitSpinLock.Release ();
++
++		if (pStageData == 0)
++		{
++			break;
++		}
++
++		// the transfer may have been aborted meanwhile
++		unsigned nChannel;
++		for (nChannel = 0; nChannel < m_nChannels; nChannel++)
++		{
++			if (m_pStageData[nChannel] == pStageData)
++			{
++				break;
++			}
++		}
++
++		if (nChannel < m_nChannels)
++		{
++			StartTransaction (pStageData);
++		}
++	}
++}
++
+ #ifdef USE_USB_FIQ
+ 
+ void CDWHCIDevice::InterruptHandler2 (void)
+diff --git a/lib/usb/dwhcixferstagedata.cpp b/lib/usb/dwhcixferstagedata.cpp
+index d5d2544c..80f94459 100644
+--- a/lib/usb/dwhcixferstagedata.cpp
++++ b/lib/usb/dwhcixferstagedata.cpp
+@@ -2,7 +2,7 @@
+ // dwhcixferstagedata.cpp
+ //
+ // Circle - A C++ bare metal environment for Raspberry Pi
+-// Copyright (C) 2014-2025  R. Stange <rsta2@o2online.de>
++// Copyright (C) 2014-2026  R. Stange <rsta2@gmx.net>
+ // 
+ // This program is free software: you can redistribute it and/or modify
+ // it under the terms of the GNU General Public License as published by
+@@ -44,6 +44,7 @@ CDWHCITransferStageData::CDWHCITransferStageData (unsigned	 nChannel,
+ 	m_bStatusStage (bStatusStage),
+ 	m_nTimeoutHZ (USB_TIMEOUT_NONE),
+ 	m_bSplitComplete (FALSE),
++	m_bSplitOwner (FALSE),
+ 	m_nTotalBytesTransfered (0),
+ 	m_nIsoPackets (0),
+ 	m_nState (0),
+@@ -176,6 +177,8 @@ CDWHCITransferStageData::CDWHCITransferStageData (unsigned	 nChannel,
+ 
+ CDWHCITransferStageData::~CDWHCITransferStageData (void)
+ {
++	ReleaseSplit ();
++
+ 	delete m_pFrameScheduler;
+ 	m_pFrameScheduler = 0;
+ 
+@@ -459,6 +462,39 @@ boolean CDWHCITransferStageData::IsSplit (void) const
+ 	return m_bSplitTransaction;
+ }
+ 
++boolean CDWHCITransferStageData::TryAcquireSplit (void)
++{
++	assert (m_bSplitTransaction);
++
++	// split transactions only need to be serialized, if they share a single TT
++	if (!m_pDevice->IsSingleTT ())
++	{
++		return TRUE;
++	}
++
++	if (!m_bSplitOwner)
++	{
++		CUSBDevice *pTTHubDevice = m_pDevice->GetTTHubDevice ();
++		assert (pTTHubDevice != 0);
++
++		m_bSplitOwner = pTTHubDevice->TryAcquireTT ();
++	}
++
++	return m_bSplitOwner;
++}
++
++void CDWHCITransferStageData::ReleaseSplit (void)
++{
++	if (m_bSplitOwner)
++	{
++		m_bSplitOwner = FALSE;
++
++		CUSBDevice *pTTHubDevice = m_pDevice->GetTTHubDevice ();
++		assert (pTTHubDevice != 0);
++		pTTHubDevice->ReleaseTT ();
++	}
++}
++
+ boolean CDWHCITransferStageData::IsSplitComplete (void) const
+ {
+ 	assert (m_bSplitTransaction);
+diff --git a/lib/usb/usbdevice.cpp b/lib/usb/usbdevice.cpp
+index ba50dd2f..99c997a0 100644
+--- a/lib/usb/usbdevice.cpp
++++ b/lib/usb/usbdevice.cpp
+@@ -25,6 +25,7 @@
+ #include <circle/usb/usbdevicefactory.h>
+ #include <circle/usb/usbstring.h>
+ #include <circle/usb/xhci.h>
++#include <circle/atomic.h>
+ #include <circle/util.h>
+ #include <circle/sysconfig.h>
+ #include <circle/debug.h>
+@@ -49,6 +50,8 @@ CUSBDevice::CUSBDevice (CUSBHostController *pHost, TUSBSpeed Speed, CUSBHCIRootP
+ 	m_ucHubAddress (0),
+ 	m_ucHubPortNumber (1),
+ 	m_pTTHubDevice (0),
++	m_bSingleTT (FALSE),
++	m_nTTBusy (0),
+ 	m_pDeviceDesc (0),
+ 	m_pConfigDesc (0),
+ 	m_pConfigParser (0),
+@@ -81,6 +84,8 @@ CUSBDevice::CUSBDevice (CUSBHostController *pHost, TUSBSpeed Speed,
+ 	m_ucAddress (USB_DEFAULT_ADDRESS),
+ 	m_Speed (Speed),
+ 	m_pEndpoint0 (0),
++	m_bSingleTT (FALSE),
++	m_nTTBusy (0),
+ 	m_pDeviceDesc (0),
+ 	m_pConfigDesc (0),
+ 	m_pConfigParser (0),
+@@ -101,6 +106,7 @@ CUSBDevice::CUSBDevice (CUSBHostController *pHost, TUSBSpeed Speed,
+ 	m_ucHubAddress    = pHubDevice->GetHubAddress ();
+ 	m_ucHubPortNumber = pHubDevice->GetHubPortNumber ();
+ 	m_pTTHubDevice    = pHubDevice->GetTTHubDevice ();
++	m_bSingleTT       = pHubDevice->IsSingleTT ();
+ 
+ 	// Is this the first high-speed hub with a non-high-speed device following in chain?
+ 	if (   !m_bSplitTransfer
+@@ -110,8 +116,11 @@ CUSBDevice::CUSBDevice (CUSBHostController *pHost, TUSBSpeed Speed,
+ 		// Then enable split transfers with this hub port as translator.
+ 		m_bSplitTransfer  = TRUE;
+ 		m_ucHubAddress    = pHubDevice->GetAddress ();
+-		m_ucHubPortNumber = m_nHubPortIndex+1;
+ 		m_pTTHubDevice    = pHubDevice;
++
++		// A hub with a single TT (bInterfaceProtocol 1) is always addressed with port 1.
++		m_bSingleTT       = pHub->GetInterfaceProtocol () != 2;
++		m_ucHubPortNumber = m_bSingleTT ? 1 : m_nHubPortIndex+1;
+ 	}
+ 
+ 	assert (m_pEndpoint0 == 0);
+@@ -681,6 +690,21 @@ CUSBDevice *CUSBDevice::GetTTHubDevice (void) const
+ 	return m_pTTHubDevice;
+ }
+ 
++boolean CUSBDevice::IsSingleTT (void) const
++{
++	return m_bSingleTT;
++}
++
++boolean CUSBDevice::TryAcquireTT (void)
++{
++	return AtomicCompareExchange (&m_nTTBusy, 0, 1) == 0;
++}
++
++void CUSBDevice::ReleaseTT (void)
++{
++	AtomicSet (&m_nTTBusy, 0);
++}
++
+ CUSBEndpoint *CUSBDevice::GetEndpoint0 (void) const
+ {
+ 	assert (m_pEndpoint0 != 0);
+diff --git a/lib/usb/usbstandardhub.cpp b/lib/usb/usbstandardhub.cpp
+index 8960b1c1..ab94ea23 100644
+--- a/lib/usb/usbstandardhub.cpp
++++ b/lib/usb/usbstandardhub.cpp
+@@ -2,7 +2,7 @@
+ // usbstandardhub.cpp
+ //
+ // Circle - A C++ bare metal environment for Raspberry Pi
+-// Copyright (C) 2014-2021  R. Stange <rsta2@o2online.de>
++// Copyright (C) 2014-2026  R. Stange <rsta2@gmx.net>
+ // 
+ // This program is free software: you can redistribute it and/or modify
+ // it under the terms of the GNU General Public License as published by

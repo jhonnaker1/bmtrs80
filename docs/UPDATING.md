@@ -2,9 +2,11 @@
 
 ## SDLTRS
 
-SDLTRS is a git submodule in `third_party/sdltrs`:
+`third_party/sdltrs` is a copy of SDLTRS's source from
 https://codeberg.org/JenGun/SDLTRS (Jens Guenther's, with releases on
-SourceForge as sdltrs). It is used unmodified; everything specific to
+SourceForge as sdltrs), at the commit in `third_party/sdltrs/COMMIT`. It is
+kept here, not a git submodule, so that a build doesn't depend on Codeberg.
+It is used unmodified; everything specific to
 BMTRS80 is in `src/port/`:
 
 | File | What it has to do with SDLTRS |
@@ -19,7 +21,7 @@ BMTRS80 is in `src/port/`:
 
 To move to a newer SDLTRS:
 
-1. Point the submodule at the new commit.
+1. Run `tools/update_sdltrs.sh <commit>`, which fetches it from Codeberg.
 2. Compare `src/Makefile`'s `SRCS` with `SDLTRS_SRCS` in
    `src/port/sdltrs.mk`, and build: a function SDLTRS starts to use from
    SDL shows as a missing symbol, to add to `compat/SDL.h` and

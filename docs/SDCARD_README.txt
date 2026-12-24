@@ -25,12 +25,13 @@ Disks: F12, Disks, a drive, Insert a Disk, and choose an image (JV1, JV3
 or DMK: .dsk, .dmk). Programs (.cmd) and cassettes (.cas, .cpt, .wav):
 F12, Programs and Cassettes.
 
-USB sticks (FAT, up to three): while one is in, it is the folder USB: in
+USB sticks (FAT32 or exFAT, up to three): while one is in, it is the folder USB: in
 the card's top folder in the menu's file browser.
 
   F12        BMTRS80's menu        F7           SDLTRS's menu
   Esc        Break                 Home         Clear
   F10        the reset button      Shift+F10    off and on
+  Shift+F12  save a screen capture (in the screencaptures folder)
 
 Gamepads are the joystick: stick or D-pad to move, A or B to fire, X
 Space, Y Enter, Home (or Select+Start) for the menu.
@@ -39,10 +40,16 @@ Saved states: F12, Save State and Load State (in the states folder).
 SDLTRS's settings (the model, the disks and the rest) are in bmtrs80.t8c;
 F12, Machine, Keep These Settings saves them.
 
+Profiles: F12, Profiles, keeps more than one TRS-80, each with its own
+model, disks and settings.
+
 Networking: choose Ethernet or Wi-Fi under Network in the menu (or add
 network=ethernet or network=wifi to cmdline.txt), then open the address
 shown on screen in a browser to manage the files on this card and start
 disks and programs.
+
+To update BMTRS80, copy a new release's zip here as bmtrs80-update.zip and
+start BMTRS80, or use the web UI's Update page.
 
 No need to shut down: just switch it off.
 

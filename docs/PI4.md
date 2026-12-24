@@ -62,7 +62,7 @@ curvature and smooth both on); `crt_gpu=0` always uses the ARM. The log's
 `v3d:` lines and *Drawn by* line say which. `crt_gpu_test=1` also compares
 the GPU's pictures with the ARM's at start up.
 
-The CRT shader looks best at 1080p: `hdmi_mode=16` in `config.txt`.
+The CRT shader looks best at 1080p: *Video*, *Mode* in the menu.
 
 ## Sound
 

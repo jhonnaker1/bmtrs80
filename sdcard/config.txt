@@ -35,26 +35,12 @@ framebuffer_depth=32
 framebuffer_ignore_alpha=1
 [all]
 
-# Video: 1280x720 at 60 Hz, a TRS-80 monitor's rate. On the Pi 4, Pi 400
-# and Pi 5 BMTRS80 sets the display to 60 Hz itself (see docs/PI4.md);
-# hdmi_mode only chooses the resolution on the Pi 4 (the Pi 5's firmware
-# uses the display's preferred one; choose it under Video, Resolution).
+# Video. The mode is in video.txt, which the BMTRS80 menu writes (Video,
+# Mode): 720p at 60 Hz to start with. On the Pi 4 and Pi 400 BMTRS80 then
+# runs the display at 60 Hz itself (see docs/PI4.md). The Pi 5's firmware
+# uses the display's preferred resolution; its setting is in bmtrs80.cfg.
 disable_overscan=1
-hdmi_group=1
-hdmi_mode=4
-
-# The same for the Pi 4's second HDMI port (HDMI1), which the lines above
-# don't cover.
-[pi4]
-hdmi_group:1=1
-hdmi_mode:1=4
-[all]
-
-# Other useful modes (hdmi_group=1):
-#   hdmi_mode=19  720p  50 Hz        hdmi_mode=4   720p  60 Hz
-#   hdmi_mode=31  1080p 50 Hz        hdmi_mode=16  1080p 60 Hz
-# The CRT shader looks best at 1080p, especially with curvature; sharp
-# pixels then have black bars above and below.
+include video.txt
 
 # Uncomment if you get no picture
 #hdmi_safe=1
@@ -66,13 +52,21 @@ hdmi_mode:1=4
 # Uncomment to boost the HDMI signal if you get interference
 #config_hdmi_boost=4
 
-# Composite video (the 3.5mm jack) instead of HDMI: sdtv_mode=0 is NTSC,
-# sdtv_mode=2 is PAL. Unplug HDMI to use it.
-sdtv_mode=0
+# Composite video (the 3.5mm jack) instead of HDMI: choose it under Video,
+# Mode, and unplug HDMI.
 
 # Scaling filter: 8 = sharp pixels, 2 = soft, 6 = softer (default)
 #scaling_kernel=8
 
+# GPU memory. The Pi Zero, 2 and 3 draw the CRT shader with the VideoCore,
+# which needs 128 MB for it at 1080p ([pi0] also matches the Zero 2 W).
 gpu_mem=64
+[pi0]
+gpu_mem=128
+[pi2]
+gpu_mem=128
+[pi3]
+gpu_mem=128
+[all]
 disable_splash=1
 boot_delay=0

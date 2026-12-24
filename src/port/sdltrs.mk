@@ -1,7 +1,7 @@
 #
 # sdltrs.mk - the SDLTRS sources BMTRS80 builds.
 #
-# These come unmodified from the third_party/sdltrs submodule (SDLTRS, the
+# These come unmodified from the copy in third_party/sdltrs (SDLTRS, the
 # SDL port of Tim Mann's xtrs, by Mark Grebe and Jens Guenther). The list
 # is SDLTRS's own src/Makefile's, without main.c (BMTRS80's platform.c
 # starts it instead), the Z80 debugger (debug.c, dis.c: it reads a

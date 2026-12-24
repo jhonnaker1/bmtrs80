@@ -52,6 +52,9 @@ uint16_t *bmtrs80_framebuffer(int *pitch_px);
 /* Shows the on-screen display's 640x460 area (TRUE) or the emulator's
    picture (FALSE). */
 void bmtrs80_osd_view(int on);
+/* The updater's 640x480 screen (src/update/update_host.c), before SDLTRS
+   starts: only its own keys, and a reboot from the web UI. */
+void bmtrs80_updating(int on);
 /* Called while a menu waits: keeps sound fed and runs network requests. */
 void bmtrs80_idle(void);
 double bmtrs80_refresh_rate(void);
@@ -112,6 +115,13 @@ const char *bmtrs80_disk(int drive);
 int bmtrs80_run_cmd(const char *path);
 /* A cassette (.cas, .cpt, .wav) in the recorder, or NULL to take it out. */
 int bmtrs80_set_cassette(const char *path);
+/* The cassette in it ("" for none). */
+const char *bmtrs80_cassette(void);
+/* SDLTRS's settings as they are now, written to PATH; FALSE if they can't
+   be. */
+int bmtrs80_write_t8c(const char *path);
+/* Another profile runs (profiles.c): its bmtrs80.t8c is the one kept. */
+void bmtrs80_t8c_changed(void);
 /* SDLTRS's own menu (F7), from BMTRS80's. */
 void bmtrs80_sdltrs_menu(void);
 /* Saves SDLTRS's settings (the model, the disks...) in bmtrs80.t8c.
@@ -136,6 +146,9 @@ int bmtrs80_state_exists(int n);
    stick pulled out. */
 int bmtrs80_usb_path(const char *path, char *out, size_t size);
 int bmtrs80_usb_stick_of(const char *path);
+/* A path as the web UI has it ("SD:/disks/x.dsk", "USB:/x.dsk") as the menu
+   has it ("/disks/x.dsk", "/USB:/x.dsk"); BUF holds it when it is changed. */
+const char *bmtrs80_menu_path(const char *path, char *buf, size_t size);
 int bmtrs80_usb_is_card_root(const char *path);
 const char *bmtrs80_usb_folder(int i);
 void bmtrs80_check_usb_sticks(void);

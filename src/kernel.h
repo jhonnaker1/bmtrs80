@@ -111,7 +111,7 @@ public:
   int VideoInit(int width, int height, uint16_t **pixels, int *pitch);
   void DisplaySize(int *width, int *height);
   bool DisplayMatchRate(double fps);
-  bool DisplayResolutionChoice(void);
+  int DisplayCaps(void);
   void VideoSetView(int x, int y, int w, int h, double aspect);
   void VideoPresent(int wait_vsync);
   unsigned SoundOpen(unsigned freq, int channels, unsigned latency_frames);

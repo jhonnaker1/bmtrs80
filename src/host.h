@@ -181,6 +181,14 @@ struct host_wifi_ap {
    (up to MAX), or -1 if Wi-Fi isn't running (it starts only when it is the
    selected network). */
 int host_wifi_scan(struct host_wifi_ap *aps, int max);
+/* The network clock (src/network_time_sync.cpp). */
+enum host_clock_state {
+	HOST_CLOCK_OFF, HOST_CLOCK_WAITING, HOST_CLOCK_SYNCING, HOST_CLOCK_IDLE
+};
+/* Local minute of day (-1 until set) and seconds until the next attempt. */
+enum host_clock_state host_clock_status(int *minute, unsigned *retry);
+/* Asks for the time now, unless that is already happening. */
+void host_clock_sync(void);
 /* "Raspberry Pi 3 Model B+" */
 const char *host_model_name(void);
 /* The display's size in pixels. */
@@ -191,9 +199,15 @@ void host_display_size(int *width, int *height);
    again. On the Pi 5 the "resolution" setting (auto, 1920x1080 or
    1280x720) also chooses the mode's size. */
 int host_display_match_rate(double fps);
-/* TRUE if the "resolution" setting applies (the Pi 5 with
-   video_driver=kms). */
-int host_display_resolution_choice(void);
+/* How the display's mode is chosen, as HOST_DISPLAY_* bits. */
+#define HOST_DISPLAY_SIZE      0x01  /* the "resolution" setting sets the size
+                                        (the Pi 5, video_driver=kms) */
+#define HOST_DISPLAY_CONFIG    0x02  /* the firmware sets the mode at boot from
+                                        hdmi_mode in config.txt (the Pi 0 to 4) */
+#define HOST_DISPLAY_COMPOSITE 0x04  /* the board has composite video,
+                                        sdtv_mode in config.txt (the Pi 0 to 3
+                                        and Pi 4 B, not the Pi 400) */
+int host_display_caps(void);
 /* Writes a line of text to the log. */
 void host_log(const char *message);
 

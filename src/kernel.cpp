@@ -23,8 +23,10 @@
 
 #include "kernel.h"
 #include "logging.h"
+#include "av/layout.h"
 #include "network.h"
 #include "pi45/board.h"
+#include "update/update.h"
 
 #include <assert.h>
 #include <stdio.h>
@@ -240,6 +242,10 @@ bool CKernel::Initialize(void) {
   }
   CGlueStdioInit(mConsole);
   mLog.Flush();
+
+  // Finish an update that was interrupted (and reboot into it), and note
+  // whether /bmtrs80-update.zip is waiting (src/update/).
+  update_boot_check();
 
   // Before USB, as BMC64 does: the Pi 3's Ethernet is a USB device and
   // joins the network stack once USB finds it.
@@ -887,7 +893,17 @@ bool CKernel::DisplayMatchRate(double fps) {
   return changed;
 }
 
-bool CKernel::DisplayResolutionChoice(void) { return mVideo.ResolutionChoice(); }
+int CKernel::DisplayCaps(void) {
+#if RASPPI >= 5
+  // The Pi 5's firmware ignores hdmi_mode.
+  return mVideo.ResolutionChoice() ? HOST_DISPLAY_SIZE : 0;
+#else
+  // The Pi 4 B has composite video; the Pi 400 doesn't.
+  return CMachineInfo::Get()->GetMachineModel() == MachineModel4B
+             ? HOST_DISPLAY_CONFIG | HOST_DISPLAY_COMPOSITE
+             : HOST_DISPLAY_CONFIG;
+#endif
+}
 
 void CKernel::VideoPresent(int wait_vsync) {
   // Let Circle's tasks (the network, the web UI) run.
@@ -957,12 +973,15 @@ void CKernel::VideoSetView(int x, int y, int w, int h, double aspect) {
   }
   mFrameBuffer.SetSrcRect(x, y, w, h);
   // Fill the display's height (times "scale"), with the width following
-  // the aspect ratio.
+  // the aspect ratio, and never wider than the display (src/av/layout.h):
+  // the size is given to the layer as it is.
   double scale = mOptions.GetDouble("scale", 1.0);
-  if (scale <= 0.1 || scale > 1.0) {
-    scale = 1.0;
-  }
-  mFrameBuffer.SetStretch(aspect, scale, 0, 0, 0, 0);
+  int display_w, display_h, fb_w, fb_h, src_w, src_h, dst_w, dst_h;
+  mFrameBuffer.GetDimensions(&display_w, &display_h, &fb_w, &fb_h, &src_w, &src_h,
+                             &dst_w, &dst_h);
+  PictureLayout layout = LayOutPicture((unsigned)display_w, (unsigned)display_h,
+                                       (unsigned)w, (unsigned)h, aspect, scale, false);
+  mFrameBuffer.SetStretch(aspect, 1.0, (int)layout.w, (int)layout.h, 1, 1);
   mFrameBuffer.Show();
 }
 
@@ -977,7 +996,9 @@ bool CKernel::DisplayMatchRate(double fps) {
   return false;
 }
 
-bool CKernel::DisplayResolutionChoice(void) { return false; }
+int CKernel::DisplayCaps(void) {
+  return HOST_DISPLAY_CONFIG | HOST_DISPLAY_COMPOSITE;
+}
 
 void CKernel::VideoPresent(int wait_vsync) {
   // Let Circle's tasks (VCHIQ in particular, the network, the web UI) run.
@@ -1153,9 +1174,7 @@ int host_display_match_rate(double fps) {
   return CKernel::Get()->DisplayMatchRate(fps) ? 1 : 0;
 }
 
-int host_display_resolution_choice(void) {
-  return CKernel::Get()->DisplayResolutionChoice() ? 1 : 0;
-}
+int host_display_caps(void) { return CKernel::Get()->DisplayCaps(); }
 
 void host_network_status(char *text, unsigned size) {
   static const char *const kStatus[] = {

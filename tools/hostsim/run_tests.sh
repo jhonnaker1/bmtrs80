@@ -195,17 +195,249 @@ run padmenu 60 "" '100 pad 0 0\n110 pad 0 0x0100\n114 pad 0 0\n130 quit\n'
 check_log padmenu "view 640x460" "a gamepad's Home opens the menu"
 
 echo "Settings are saved"
-# Menu, Video (nine down), Show Disk Lights (four down): off.
-run settings 60 "" "$(key $F12 100)$(downs 9 110)$(key $ENTER 150)$(downs 4 160)$(key $ENTER 190)$(key $F12 200)220 quit\n"
+# Menu, Video (ten down), Show Disk Lights (four down): off.
+run settings 60 "" "$(key $F12 100)$(downs 10 110)$(key $ENTER 155)$(downs 4 162)$(key $ENTER 190)$(key $F12 200)220 quit\n"
 check_cfg settings bmtrs80.cfg "^disk_activity=0" "Video > Show Disk Lights saved to bmtrs80.cfg"
-# Menu, Joystick (eight down), Joystick, two down from USB Gamepad 1.
-run joystick 60 "" "$(key $F12 100)$(downs 8 110)$(key $ENTER 150)$(key $ENTER 160)$(downs 2 170)$(key $ENTER 180)$(key $F12 190)210 quit\n"
+# Menu, Joystick (nine down), Joystick, two down from USB Gamepad 1.
+run joystick 60 "" "$(key $F12 100)$(downs 9 110)$(key $ENTER 150)$(key $ENTER 160)$(downs 2 170)$(key $ENTER 180)$(key $F12 190)210 quit\n"
 check_cfg joystick bmtrs80.cfg "^joystick=gpio1" "the joystick set to GPIO Joystick 1"
 # Menu, Machine (six down), Model, two up from the 4P: the Model III, kept
 # in bmtrs80.t8c.
 run model 60 "" "$(key $F12 100)$(downs 6 110)$(key $ENTER 140)$(key $ENTER 150)$(key $UP 160)$(key $UP 164)$(key $ENTER 170)$(key $F12 190)300 text\n301 quit\n"
 check_log model "BMTRS80: Model III" "the menu makes it a Model III"
 check_cfg model bmtrs80.t8c "^model[[:space:]]*= 3" "kept in bmtrs80.t8c"
+
+echo "Wi-Fi settings changed in the menu keep the Wi-Fi key"
+# Menu, Network (twelve down), Wi-Fi Country (four down): GB. wifi NAME PSK
+wifi() {
+    mkdir -p "$OUT/$1"
+    printf 'country=US\n\nnetwork={\n\tssid="Home"\n\tpsk=%s\n\tkey_mgmt=WPA-PSK\n}\n' "$2" > "$OUT/$1/wpa_supplicant.conf"
+    run "$1" 60 "" "$(key $F12 100)$(downs 12 110)$(key $ENTER 160)$(downs 4 170)$(key $ENTER 195)$(key 0x2a 200)$(key 0x2a 205)210 type GB\n$(key $ENTER 230)260 quit\n"
+    check_cfg "$1" wpa_supplicant.conf "^country=GB" "the country changed"
+    if grep -qF "psk=$2" "$OUT/$1/wpa_supplicant.conf"; then
+        pass "$1: $3"
+    else
+        fail "$1" "the key was spoiled (see out/$1/wpa_supplicant.conf)"
+    fi
+}
+# As wpa_passphrase writes it, not in quotes.
+wifi wifikey 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef "a key of 64 hex digits kept"
+wifi wifiquote '"pass"word1"' "a password with a quote in it kept"
+
+echo "Screen captures (Shift+F12, and the web UI's)"
+# is_capture NAME CAPTURE SHOT...: the PNG in screencaptures/ is the picture of
+# one of the screenshots (which have 5, 6 and 5 bits of each colour)
+is_capture() {
+    local name=$1 capture=$2 shot shots=()
+    shift 2
+    for shot in "$@"; do shots+=("$OUT/$name/$shot.ppm"); done
+    set -- "$name" "$capture"
+    if python3 - "$OUT/$1/screencaptures/$2.png" "${shots[@]}" <<'PY'
+import struct, sys, zlib
+def png(path):
+    d = open(path, 'rb').read()
+    assert d[:8] == b'\x89PNG\r\n\x1a\n'
+    at, chunks = 8, {}
+    while at < len(d):
+        n, kind = struct.unpack('>I4s', d[at:at + 8])
+        body = d[at + 8:at + 8 + n]
+        assert struct.unpack('>I', d[at + 8 + n:at + 12 + n])[0] == zlib.crc32(kind + body)
+        chunks[kind] = body
+        at += 12 + n
+    assert kind == b'IEND'
+    w, h, bits, mode = struct.unpack('>IIBB', chunks[b'IHDR'][:10])
+    raw, size = zlib.decompress(chunks[b'IDAT']), {2: 3, 3: 1}[mode]
+    assert bits == 8 and len(raw) == h * (w * size + 1)
+    out = b''
+    for y in range(h):
+        line = raw[y * (w * size + 1):(y + 1) * (w * size + 1)]
+        assert line[0] == 0
+        out += line[1:]
+    if mode == 3:
+        pal = chunks[b'PLTE']
+        out = b''.join(pal[i * 3:i * 3 + 3] for i in out)
+    return w, h, out
+w, h, picture = png(sys.argv[1])
+masks = (0xf8, 0xfc, 0xf8)
+def is_shot(path):
+    _, size, _, frame = open(path, 'rb').read().split(b'\n', 3)
+    top = w * (h * 9 // 10) * 3  # without the last lines, where messages are
+    return size == b'%d %d' % (w, h) and len(frame) == len(picture) and all(
+        (a ^ b) & masks[i % 3] == 0
+        for i, (a, b) in enumerate(zip(picture[:top], frame[:top])))
+assert any(is_shot(path) for path in sys.argv[2:])
+PY
+    then
+        pass "$1: $2.png is the TRS-80's picture"
+    else
+        fail "$1" "$2.png isn't the TRS-80's picture"
+    fi
+}
+
+mkdir -p "$OUT/capture/screencaptures"
+echo other > "$OUT/capture/screencaptures/000007-other.png"
+run capture 60 "disk_activity=0" "200 key 0xe1 1\n202 key $F12 1\n202 shot a.ppm\n203 shot b.ppm\n204 shot c.ppm\n204 key $F12 0\n206 key 0xe1 0\n300 capture\n300 capture-result\n300 capture\n320 capture-result\n$(key $F12 330)350 shot menu.ppm\n351 capture\n360 capture-result\n$(key $ESC 370)400 quit\n"
+check_log capture "screencaptures/000008-model4p\.png" "Shift+F12: numbered after the highest there"
+check_log capture "capture result: pending" "the web UI waits for the file"
+check_log capture "capture: busy" "one web UI request at a time"
+check_log capture "capture result: saved 000009-model4p\.png" "the web UI gets the name"
+check_log capture "capture result: failed" "none while the menu is open"
+is_capture capture 000008-model4p a b c
+if [ "$(cat "$OUT/capture/screencaptures/000007-other.png")" = other ]; then
+    pass "capture: files there are left alone"
+else
+    fail capture "a file there was overwritten"
+fi
+mkdir -p "$OUT/capturefail"
+touch "$OUT/capturefail/screencaptures"
+run capturefail 60 "" '200 capture\n200 capture-result timeout\n210 capture\n230 capture-result\n240 quit\n'
+check_log capturefail "capture result: timed out" "the web UI can give up"
+check_log capturefail "capture result: failed" "and hears of a failure"
+
+# job FRAME JOB...: a web UI request, and its answer ten frames later
+job() { printf '%d job %s\\n%d job-result\\n' "$1" "$2" $(($1 + 10)); }
+check_nolog() {
+    if grep -Eq "$2" "$OUT/$1/log.txt"; then
+        fail "$1" "$3 (see out/$1/log.txt)"
+    else
+        pass "$1: $3"
+    fi
+}
+# not_in_file NAME FILE REGEX MESSAGE: the opposite of check_cfg
+not_in_file() {
+    if grep -Eq "$3" "$OUT/$1/$2" 2>/dev/null; then
+        fail "$1" "$4 (it is in out/$1/$2)"
+    else
+        pass "$1: $4"
+    fi
+}
+
+echo "Disks from the web UI"
+mkdir -p "$OUT/media/disks" "$OUT/media/cassettes"
+# Two JV1 images (35 tracks of ten sectors).
+dd if=/dev/zero of="$OUT/media/disks/a.dsk" bs=2560 count=35 2>/dev/null
+cp "$OUT/media/disks/a.dsk" "$OUT/media/disks/b.dsk"
+printf 'cassette' > "$OUT/media/cassettes/t.cas"
+run media 60 "" "$(job 100 'insert d0 | ./disks/a.dsk')$(job 120 'insert d1 | ./disks/b.dsk')$(job 140 'insert d2 | ./disks/A.DSK')$(job 160 'insert d2 | ./cassettes/t.cas')$(job 180 'insert d2 | ./disks/none.dsk')$(job 200 'insert d9 | ./disks/a.dsk')$(job 220 'insert cas | ./cassettes/t.cas')$(job 240 media)$(job 260 'eject d1')$(job 280 'eject d1')$(key $F12 300)$(job 320 media)$(job 340 'eject d0')360 text\n400 quit\n"
+check_log media '"id":"d0","name":"Drive :0","kind":"floppy","inserted":true,"image":"[^"]*disks/a\.dsk"' "a disk in drive :0"
+check_log media '"id":"d1","name":"Drive :1","kind":"floppy","inserted":true,"image":"[^"]*disks/b\.dsk"' "another in drive :1"
+check_log media '"id":"cas","name":"Cassette","kind":"cas","inserted":true,"image":"[^"]*t\.cas"' "and a cassette"
+check_log media "job result: 409 It is already in Drive :0" "not one image in two drives"
+check_log media "job result: 409 Not an image for that drive" "nor a cassette in a disk drive"
+check_log media "job result: 409 The file can't be read" "nor a file that isn't there"
+check_log media "job result: 409 There is nothing in it" "an empty drive has nothing to eject"
+
+echo "Profiles"
+mkdir -p "$OUT/profile/disks"
+cp "$OUT/media/disks/a.dsk" "$OUT/media/disks/b.dsk" "$OUT/profile/disks/"
+printf 'model = 4P\ndiskdir = ./disks/\ndisk0 = ./disks/a.dsk\n' > "$OUT/profile/bmtrs80.t8c"
+printf 'palette=1\nvolume=80\n' > "$OUT/profile/bmtrs80.cfg"
+run profile 60 "" "$(job 100 'create Work 3.1!')$(job 120 profiles)$(job 140 'delete work-3-1')$(job 160 'rename work-3-1 | My "TRS"')$(job 180 'rename main | Other')$(job 200 'switch work-3-1')$(job 220 'switch nothere')$(job 240 profiles)$(job 260 'switch main')400 quit\n"
+check_log profile '"running":"work-3-1".*"id":"main","name":"Main","machine":"[^"]*4P".*"drive":":0","image":"a\.dsk".*"name":"Work 3\.1!"' "a new profile runs, and is listed with Main"
+check_log profile '"name":"My \\"TRS\\""' "renamed"
+check_log profile "job result: 409 The running profile can't be deleted" "the running one can't be deleted"
+check_log profile "job result: 409 Main keeps its name" "nor Main renamed"
+check_log profile "job result: 409 There is no such profile" "one that isn't there"
+check_log profile "is already running" "nor the running one switched to"
+check_log profile "job result: 202" "a switch is answered"
+check_log profile "reboot requested" "and reboots"
+check_cfg profile bmtrs80.cfg "^volume=80" "the shared settings stay where they were"
+check_cfg profile profiles/active.txt "^profile=main$" "the one to start with"
+check_cfg profile profiles/work-3-1/bmtrs80.t8c "^disk0[[:space:]]*= .*disks/a\.dsk" "it starts as a copy of the running one"
+check_cfg profile profiles/work-3-1/bmtrs80.cfg "^palette=1" "with the settings a profile has of its own"
+not_in_file profile profiles/work-3-1/bmtrs80.cfg "volume" "without the shared ones"
+# The next boots: the other profile, then one that can't be read.
+echo "profile=work-3-1" > "$OUT/profile/profiles/active.txt"
+printf 'model = 4P\ndiskdir = ./disks/\ndisk1 = ./disks/b.dsk\n' > "$OUT/profile/profiles/work-3-1/bmtrs80.t8c"
+run profile 60 "" "$(job 100 'delete work-3-1')$(job 120 media)150 quit\n"
+check_log profile 'BMTRS80: profile My "TRS"' "it starts at the next boot"
+check_log profile '"id":"d1"[^}]*"inserted":true,"image":"[^"]*b\.dsk"' "with its own disks"
+echo "profile=gone" > "$OUT/profile/profiles/active.txt"
+run profile 60 "" "$(job 100 profiles)$(job 120 'delete work-3-1')$(job 140 profiles)160 quit\n"
+check_log profile "Profile gone can't be read: started Main" "one that can't be read: Main"
+check_log profile '"running":"main","message":"Profile gone' "and the web UI says so"
+if [ -e "$OUT/profile/profiles/work-3-1" ]; then
+    fail profile "the deleted profile is still there"
+else
+    pass "profile: one deleted, with its folder"
+fi
+# Menu, Profiles (seven down), New (one down), a name.
+run profilemenu 60 "" "$(key $F12 100)$(downs 7 110)145 shot main.ppm\n$(key $ENTER 150)$(key $DOWN 160)165 shot menu.ppm\n$(key $ENTER 170)180 type Mine\n$(key $ENTER 210)225 shot made.ppm\n240 quit\n"
+check_cfg profilemenu profiles/mine/profile.txt "^name=Mine$" "New Profile in the menu"
+check_log profilemenu "BMTRS80: new profile Mine" "the TRS-80 runs as it"
+# One for each model that has a ROM: with none, the Model 4P alone.
+mkdir -p "$OUT/models/disks"
+cp "$OUT/media/disks/a.dsk" "$OUT/media/disks/b.dsk" "$OUT/models/disks/"
+printf 'model = 4P\ndiskdir = ./disks/\ndisk0 = ./disks/a.dsk\ndisk1 = ./disks/b.dsk\n' > "$OUT/models/bmtrs80.t8c"
+run models 60 "" "$(job 100 models)$(job 120 models)$(job 140 profiles)160 quit\n"
+check_log models "job result: 200 1 new profile" "one for each model with a ROM"
+check_log models "has a profile already" "once"
+check_cfg models profiles/model-4p/profile.txt "^name=.*4P$" "named after the model"
+check_cfg models profiles/model-4p/bmtrs80.t8c "^model[[:space:]]*= 4P" "of that model"
+check_cfg models profiles/model-4p/bmtrs80.t8c "^diskdir" "with the running one's settings"
+not_in_file models profiles/model-4p/bmtrs80.t8c "^disk[0-7][[:space:]]*= *[^[:space:]]" "but empty drives"
+check_cfg models bmtrs80.t8c "^disk0[[:space:]]*= .*a\.dsk" "and Main keeps its disks"
+echo "profile=model-4p" > "$OUT/models/profiles/active.txt"
+cp "$OUT/media/disks/a.dsk" "$OUT/models/disks/ld4-631.dsk"
+run models 60 "" "$(job 100 media)150 quit\n"
+check_log models '"id":"d0"[^}]*"image":"[^"]*ld4-631\.dsk"' "it starts with its own DOS"
+
+echo "The video mode (Video, Mode)"
+# Menu, Video (ten down), Mode (one down).
+modemenu() { printf '%s' "$(key $F12 100)$(downs 10 110)$(key $ENTER 155)$(downs 1 162)$(key $ENTER 170)"; }
+card() { mkdir -p "$OUT/$1"; cp "$ROOT/sdcard/config.txt" "$ROOT/sdcard/video.txt" "$OUT/$1/"; }
+card mode
+BMTRS80_DISPLAY=config run mode 60 "" "$(modemenu)$(downs 1 180)188 shot list.ppm\n$(key $ENTER 190)200 shot ask.ppm\n$(key $ENTER 210)300 quit\n"
+check_cfg mode video.txt "^hdmi_mode=16$" "1080p in video.txt"
+check_cfg mode video.txt "^hdmi_mode:1=16$" "for the Pi 4's second port too"
+check_cfg mode video.txt "^sdtv_mode=0$" "composite left at NTSC"
+if cmp -s "$ROOT/sdcard/config.txt" "$OUT/mode/config.txt"; then
+    pass "mode: config.txt is left alone"
+else
+    fail mode "config.txt changed"
+fi
+card composite
+BMTRS80_DISPLAY=composite run composite 60 "" "$(modemenu)$(downs 3 180)$(key $ENTER 200)$(key $ESC 220)250 quit\n"
+check_cfg composite video.txt "^sdtv_mode=2$" "composite PAL"
+check_cfg composite video.txt "^enable_tvout=1$" "switched on for the Pi 4 B"
+check_cfg composite video.txt "^hdmi_mode=4$" "HDMI left at 720p"
+# From composite back to 720p: the card's own video.txt again.
+card mode720
+echo "hdmi_mode=99" > "$OUT/mode720/video.txt"
+BMTRS80_DISPLAY=composite BMTRS80_DISPLAY_SIZE=720x480 run mode720 60 "" "$(modemenu)$(key $UP 180)$(key $UP 184)$(key $ENTER 200)$(key $ESC 220)250 quit\n"
+if cmp -s "$ROOT/sdcard/video.txt" "$OUT/mode720/video.txt"; then
+    pass "mode720: 720p is what the card comes with"
+else
+    fail mode720 "the menu's 720p isn't sdcard/video.txt"
+fi
+# A config.txt from before video.txt.
+mkdir -p "$OUT/oldconfig"
+git -C "$ROOT" show v0.1.0:sdcard/config.txt > "$OUT/oldconfig/config.txt" 2>/dev/null ||
+    printf 'disable_overscan=1\nhdmi_group=1\nhdmi_mode=4\n[pi4]\nhdmi_group:1=1\nhdmi_mode:1=4\n[all]\n#hdmi_safe=1\nsdtv_mode=0\ngpu_mem=128\n' > "$OUT/oldconfig/config.txt"
+echo "# mine" >> "$OUT/oldconfig/config.txt"
+cp "$OUT/oldconfig/config.txt" "$OUT/oldconfig-before.txt"
+BMTRS80_DISPLAY=config run oldconfig 60 "" "$(modemenu)$(key $UP 180)$(key $ENTER 184)$(downs 1 190)$(key $ENTER 200)$(key $ESC 220)250 quit\n"
+check_cfg oldconfig config.txt "^include video\.txt" "an older config.txt includes video.txt"
+not_in_file oldconfig config.txt "^(hdmi_mode|hdmi_group|sdtv_mode)" "and no longer sets the mode"
+check_cfg oldconfig config.txt "^# mine$" "the rest of it is kept"
+check_cfg oldconfig video.txt "^hdmi_mode=16$" "the mode is in video.txt"
+if cmp -s "$OUT/oldconfig-before.txt" "$OUT/oldconfig/config.txt.bak"; then
+    pass "oldconfig: kept as config.txt.bak"
+else
+    fail oldconfig "config.txt.bak isn't the old config.txt"
+fi
+
+echo "The clock and Sync Time Now in the Network menu"
+# Menu, Network (twelve down), Sync Time Now (eight down).
+BMTRS80_IP=192.0.2.1 run clock 60 "" "$(key $F12 100)$(downs 12 110)$(key $ENTER 165)$(downs 8 175)215 shot unset.ppm\n$(key $ENTER 220)250 shot syncing.ppm\n350 shot set.ppm\n$(key $ENTER 360)390 shot again.ppm\n490 shot done.ppm\n500 quit\n"
+check_log clock "clock sync asked for" "Sync Time Now asks for the time"
+differ clock unset syncing
+differ clock syncing set
+differ clock set again
+same clock set done
+check_nolog clock "reboot requested" "nothing else is chosen"
+run clockoff 60 "" "$(key $F12 100)$(downs 12 110)$(key $ENTER 165)$(downs 8 175)$(key $ENTER 215)240 shot off.ppm\n250 quit\n"
+check_nolog clockoff "clock sync asked for" "not without a network"
 
 echo "SDLTRS's own menu (F7)"
 run sdltrsmenu 60 "" "100 shot before.ppm\n$(key $F7 110)140 shot menu.ppm\n$(key $ESC 150)170 shot after.ppm\n171 quit\n"
@@ -307,6 +539,52 @@ else
 fi
 
 # ---- With Tandy's ROMs --------------------------------------------------------
+
+echo "The updater (tools/update/test/run_tests.py tests more of it)"
+# A card with version 0.0.1's files, one of them changed by the user, and a
+# zip with version 99.0.0's.
+mkdir -p "$OUT/update/disks" "$OUT/update-new/disks" "$OUT/update-old"
+echo "old kernel" > "$OUT/update/kernel_2712.img"
+echo "old readme" > "$OUT/update/README.txt"
+echo "disable_overscan=1" > "$OUT/update/config.txt"
+: > "$OUT/update/disks/a.dsk"
+: > "$OUT/update-history.txt"
+gen() { python3 "$ROOT/tools/update/gen_update_manifest.py" "$@" --history "$OUT/update-history.txt" > /dev/null; }
+cp "$OUT/update"/*.img "$OUT/update"/*.txt "$OUT/update-old/"
+gen release --stage "$OUT/update-old" --version v0.0.1 --update-history
+echo "gpu_mem=64" >> "$OUT/update/config.txt"
+echo "new kernel" > "$OUT/update-new/kernel_2712.img"
+echo "new readme" > "$OUT/update-new/README.txt"
+echo "disable_overscan=0" > "$OUT/update-new/config.txt"
+echo "disks go here" > "$OUT/update-new/disks/README.txt"
+gen package --stage "$OUT/update-new" --version v99.0.0 --out "$OUT/update/bmtrs80-update.zip"
+PGDN=0x4e
+# Not now (one up from the last row): the TRS-80 starts, nothing changes.
+run update 60 "" "100 shot list.ppm\n110 job insert d0 | disks/a.dsk\n150 job-result\n152 job media\n156 job-result\n$(key $PGDN 160)170 shot end.ppm\n$(key $UP 175)$(key $ENTER 185)500 text\n501 quit\n"
+check_log update "update: /bmtrs80-update\.zip found" "a waiting update is found"
+check_log update "view 640x480" "its screen"
+check_log update "job result: 409" "no disks from the web UI on it"
+check_log update "job result: 200" "but the list of drives"
+check_log update "TRS-80 Model 4P" "Not Now starts the TRS-80"
+if [ -e "$OUT/update/bmtrs80-update.zip" ]; then
+    pass "update: the zip stays for next time"
+else
+    fail update "the zip has gone after Not Now"
+fi
+check_cfg update kernel_2712.img "^old kernel" "Not Now changes nothing"
+# Update now (another one up), and yes.
+run update 60 "" "$(key $PGDN 100)$(key $UP 110)$(key $UP 120)$(key $ENTER 130)150 shot sure.ppm\n$(key $ENTER 160)300 shot done.ppm\n$(key $ENTER 310)700 quit\n"
+check_log update "[Rr]eboot" "then it reboots"
+check_cfg update kernel_2712.img "^new kernel" "the new kernel"
+check_cfg update README.txt "^new readme" "and files"
+check_cfg update disks/README.txt "disks go here" "and a new one"
+check_cfg update config.txt "^gpu_mem=64" "a changed file is kept"
+check_cfg update backup/kernel/vdev/kernel_2712.img "^old kernel" "the old kernel is backed up"
+if [ -e "$OUT/update/bmtrs80-update.zip" ] || [ -e "$OUT/update/update_tmp" ]; then
+    fail update "the zip or update_tmp is still there"
+else
+    pass "update: the zip and its working files are gone"
+fi
 
 if [ -n "${BMTRS80_ROMS:-}" ]; then
     REAL=$OUT/realroms

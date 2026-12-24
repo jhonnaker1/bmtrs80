@@ -32,18 +32,22 @@ it available; see the [third-party](docs/THIRD_PARTY.md) acknowledgements.
   programs (`.cmd`, loaded and run)
 - The Model 4P needs no Tandy ROM: SDLTRS's free boot ROM (Peter
   Cervasio's, from xtrs) starts LS-DOS 6.3.1 from a disk
-- Disks and programs on the SD card or on up to three USB sticks
+- Disks and programs on the SD card or on up to three USB sticks (FAT32 or exFAT)
 - USB keyboards with the TRS-80's keys where an American keyboard has them;
   USB gamepads or joysticks wired to the GPIO header as the TRS-80's
   joystick; USB mice for programs that use SDLTRS's mouse driver
 - Saved states: ten slots, the whole machine
+- Profiles: a TRS-80 for each model, or for each use, with its own disks and
+  settings
+- Screen captures (Shift+F12), as PNG files on the card
 - No shutdown needed: just switch it off
 - A menu (F12) in the Model 4's characters on a green screen: disks,
   programs and cassettes, saved states, the model, the joystick, the
   monitor's colour, video, sound and network; and SDLTRS's own menu (F7)
   for everything else
 - Optional Ethernet or Wi-Fi with BMC64's web UI: manage the SD card from a
-  browser and start disks and programs
+  browser, start disks and programs, and change disks while the TRS-80 runs
+- Updates itself from a release zip, keeping your files
 
 ## The TRS-80's ROMs
 
@@ -103,7 +107,7 @@ menu shows the speed, as a percentage of the real machine's. On the Pi 4 and 5 t
 
 | Key           | On the TRS-80                                            |
 |---------------|----------------------------------------------------------|
-| F12           | BMTRS80's menu                                           |
+| F12           | BMTRS80's menu (Shift+F12 saves a screen capture)        |
 | F7            | SDLTRS's menu (models, memory, clones, hard disks...)    |
 | Esc           | Break                                                    |
 | Home, Delete  | Clear                                                    |
@@ -152,9 +156,12 @@ src/port/audio.c           The sound output
 src/port/input.c           Keyboard, mouse, gamepads and GPIO joysticks into SDLTRS
 src/port/roms.c            The ROMs on the card
 src/port/menu.c, osd.c     The menu, drawn in the Model 4's characters
+src/port/profiles.c, media.c  Profiles; the drives and what is in them
+src/update/                The updater, from BMC64
 src/port/usbsticks.c       USB sticks in the menu's file browser (with fswrap.c)
 src/port/sdltrs.mk         SDLTRS's source list
-third_party/sdltrs         SDLTRS (submodule)
+third_party/sdltrs         SDLTRS (a copy of its source)
+third_party/zlib           zlib (submodule)
 third_party/circle-stdlib  Circle and newlib (submodule)
 src/av/, src/v3d/, src/kms Shared Pi 4/5 video, GPU and display drivers
 tools/hostsim              Runs the emulator port on a PC for testing

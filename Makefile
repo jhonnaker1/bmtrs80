@@ -23,23 +23,43 @@ include $(CIRCLEHOME)/Config.mk
 BMTRS80_VERSION ?= $(shell tools/version.sh --semver)
 BMTRS80_GIT ?= $(shell tools/version.sh --git)
 SDLTRS := third_party/sdltrs/src
-# The SDLTRS commit the submodule is at.
-SDLTRS_VERSION := $(shell git -C third_party/sdltrs rev-parse --short HEAD 2>/dev/null || echo unknown)
+# The SDLTRS commit third_party/sdltrs is a copy of.
+SDLTRS_VERSION := $(shell cut -c1-7 third_party/sdltrs/COMMIT)
 
 include src/port/sdltrs.mk
+# zlib: screen captures and release zips.
+include src/port/zlib.mk
 
 BUILD := build
 SDLTRS_OBJS := $(addprefix $(BUILD)/sdltrs/,$(SDLTRS_SRCS:.c=.o))
 SDLTRS_LIB := $(BUILD)/libsdltrs.a
+ZLIB := third_party/zlib
+ZLIB_OBJS := $(addprefix $(BUILD)/zlib/,$(ZLIB_SRCS:.c=.o))
+ZLIB_LIB := $(BUILD)/libz.a
 
 OBJS = src/main.o src/kernel.o src/logging.o src/options.o \
        src/port/platform.o src/port/menu.o src/port/osd.o \
        src/port/fswrap.o src/port/usbsticks.o src/port/posix_extra.o \
+       src/port/screen_capture.o src/port/webjob.o src/port/media.o \
+       src/port/profiles.o src/port/videomode.o \
        $(addprefix src/port/,$(SDLTRS_PORT_SRCS:.c=.o)) \
        src/network.o src/network_time_sync.o \
        src/webui/webui.o src/webui/webui_http.o src/webui/webui_fs.o \
-       src/webui/webui_machine.o src/webui/webui_assets.o \
+       src/webui/webui_machine.o src/webui/webui_jobs.o \
+       src/webui/webui_assets.o \
        src/sdcard/sd_fs_fatfs.o src/sdcard/sd_fs_file.o
+
+# The updater (src/update/) is built in when updater.cfg says updater = on
+# or kernel_only; otherwise a stub whose two entry points do nothing (see
+# docs/BUILDING.md).
+UPDATER_KERNEL := $(shell python3 tools/update/updater_cfg.py kernel 2>/dev/null)
+ifeq ($(UPDATER_KERNEL),yes)
+OBJS += src/update/update_boot.o src/update/update_view.o src/update/update_host.o \
+        src/update/update_apply.o src/update/update_plan.o src/update/update_manifest.o \
+        src/update/update_zip.o src/update/update_hash.o
+else
+OBJS += src/update/update_stub.o
+endif
 
 # Display and sound. The Pi 2 and 3 use the VideoCore through VCHIQ
 # (dispmanx, from BMC64); the Pi 4 and 5 use Circle's framebuffer and HDMI
@@ -83,7 +103,7 @@ CPPFLAGS += $(VERSION_DEFINES)
 
 src/port/%.o src/port/%.d: CFLAGS += -std=gnu11
 
-# SDLTRS: compiled into build/ so the submodule stays clean, with its
+# SDLTRS: compiled into build/ so its source folder stays clean, with its
 # own options (sdltrs.mk). A static pattern rule: Circle's own %.o: %.c
 # (Rules.mk) would otherwise be tried first (make 3.81, macOS's, takes
 # the first rule that matches).
@@ -97,16 +117,31 @@ $(SDLTRS_LIB): $(SDLTRS_OBJS)
 	@rm -f $@
 	@$(AR) cr $@ $(SDLTRS_OBJS)
 
-# The port's files see SDLTRS's headers and compat/SDL.h.
-src/port/%.o src/port/%.d: CFLAGS += -I src/port/compat -I $(SDLTRS)
+# zlib, likewise.
+$(ZLIB_OBJS): $(BUILD)/zlib/%.o: $(ZLIB)/%.c
+	@mkdir -p $(dir $@)
+	@echo "  CC    $<"
+	@$(CC) $(CFLAGS) $(ZLIB_CFLAGS) -c -o $@ $<
 
-# The web UI's pages are compiled in. Regenerate them when they change.
+$(ZLIB_LIB): $(ZLIB_OBJS)
+	@echo "  AR    $@"
+	@rm -f $@
+	@$(AR) cr $@ $(ZLIB_OBJS)
+
+# The port's files see SDLTRS's headers and compat/SDL.h.
+src/port/%.o src/port/%.d: CFLAGS += -I src/port/compat -I $(SDLTRS) -I $(ZLIB)
+src/update/%.o src/update/%.d: CFLAGS += -std=gnu11 -I $(ZLIB)
+
+# The web UI's pages are compiled in. Regenerate them when they change, or
+# when the Update page's settings (updater.cfg) or its list of official
+# releases (release/release_digests.txt) do.
 WEBUI_ASSETS = $(shell find src/webui/assets -type f)
-src/webui/webui_assets.c: $(WEBUI_ASSETS) tools/gen_webui_assets.py
+src/webui/webui_assets.c: $(WEBUI_ASSETS) tools/gen_webui_assets.py \
+                          release/release_digests.txt $(wildcard updater.cfg)
 	@echo "  GEN   $@"
 	@python3 tools/gen_webui_assets.py
 
-$(TARGET).img: $(SDLTRS_LIB)
+$(TARGET).img: $(SDLTRS_LIB) $(ZLIB_LIB)
 
 ifneq ($(filter 4 5,$(RASPPI)),)
 VIDEOCORE_LIBS :=
@@ -120,7 +155,7 @@ VIDEOCORE_LIBS := \
 	$(CIRCLEHOME)/addon/linux/liblinuxemu.a
 endif
 
-LIBS := $(SDLTRS_LIB) \
+LIBS := $(SDLTRS_LIB) $(ZLIB_LIB) \
 	$(CIRCLE_STDLIB_INSTALL_DIR)/lib/libm.a \
 	$(CIRCLE_STDLIB_INSTALL_DIR)/lib/libc.a \
 	$(CIRCLE_STDLIB_INSTALL_DIR)/lib/libcirclenewlib.a \
@@ -141,7 +176,7 @@ EXTRACLEAN += $(OBJS) src/*.o src/port/*.d src/*.d src/webui/*.d src/sdcard/*.d 
               src/av/*.o src/av/*.d src/kms/common/*.o src/kms/common/*.d \
               src/kms/pi4/*.o src/kms/pi4/*.d \
               src/kms/pi5/*.o src/kms/pi5/*.d src/v3d/*.o src/v3d/*.d \
-              src/pi45/*.o src/pi45/*.d
+              src/pi45/*.o src/pi45/*.d src/update/*.o src/update/*.d
 .PHONY: distclean
 
 distclean: clean

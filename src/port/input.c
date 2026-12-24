@@ -10,7 +10,7 @@
  * Some of SDLTRS's keys aren't for a Pi without a desktop: F8 (quit), F9
  * (full screen) and Pause go nowhere. F12 and the power key, a gamepad's
  * Home button or Select and Start together are BMTRS80's: they ask for its
- * menu (or to switch off).
+ * menu (or to switch off). Shift+F12 saves a screen capture.
  *
  * The joystick: SDLTRS emulates an Alpha Products joystick, which a USB
  * gamepad or a GPIO joystick (joystick=) moves, as SDL's joystick hat and
@@ -30,6 +30,8 @@
 
 #include "../host.h"
 #include "bmtrs80.h"
+#include "profiles.h"
+#include "screen_capture.h"
 
 /* trs_sdl_keyboard.c */
 extern void trs_xlate_keysym(int keysym);
@@ -58,7 +60,7 @@ const char *bmtrs80_joystick_source_name(int s)
 int bmtrs80_joystick_source(void)
 {
 	if (source < 0) {
-		const char *value = host_option("joystick", "pad1");
+		const char *value = bmtrs80_option("joystick", "pad1");
 		int s;
 		source = JOY_PAD1;
 		for (s = 0; s < JOY_SOURCES; s++)
@@ -92,7 +94,9 @@ static void keyboard(void)
 			continue;
 		}
 		if (usage == KEY_MENU) {
-			if (pressed)
+			if (pressed && (host_key_modifiers() & 0x22))   /* a Shift key */
+				bmtrs80_capture_key();
+			else if (pressed)
 				menu_requested = TRUE;
 			continue;
 		}

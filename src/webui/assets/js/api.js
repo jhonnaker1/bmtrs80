@@ -18,7 +18,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 //
 // Modified for BMA800XL from BMC64's src/webui/assets/js/api.js:
-// BMA800XL's request header, without profiles; listDir takes the volume.
+// BMA800XL's request header, without BMC64's profiles; listDir takes the volume.
 //
 // Modified for BMApple2, BMAtariST, BMTI994A and BMTRS80.
 //
@@ -45,7 +45,7 @@ async function getJson(url) {
 }
 
 async function post(url, init) {
-  await check(await fetch(url, { method: "POST", ...init }));
+  return check(await fetch(url, { method: "POST", ...init }));
 }
 
 const fsQuery = (vol, path) =>
@@ -64,6 +64,40 @@ export const reboot = () => post("/api/reboot", { headers: WEB_HEADER });
 export const shutdown = () => post("/api/shutdown", { headers: WEB_HEADER });
 export const hardReset = () => post("/api/reset");
 export const disableWebUi = () => post("/api/webui/disable");
+
+export async function takeScreenCapture() {
+  const r = await check(await fetch("/api/screen-capture", {
+    method: "POST", headers: WEB_HEADER,
+  }));
+  return r.text();
+}
+
+// ---- disks in the drives ----
+
+export const getMedia = () => getJson("/api/media");
+
+export const insertDisk = (drive, vol, path) =>
+  post("/api/media/insert?drive=" + encodeURIComponent(drive) + "&" + fsQuery(vol, path),
+       { headers: WEB_HEADER });
+
+export const ejectDisk = (drive) =>
+  post("/api/media/eject?drive=" + encodeURIComponent(drive), { headers: WEB_HEADER });
+
+// ---- profiles ----
+
+export const getProfiles = () => getJson("/api/profiles");
+
+const profilePost = (what, args) => post(
+  "/api/profiles/" + what + "?" + new URLSearchParams(args).toString().replace(/\+/g, "%20"),
+  { headers: WEB_HEADER });
+
+// The Pi reboots for it.
+export const switchProfile = (id) => profilePost("switch", { id });
+export const createProfile = (name) => profilePost("create", { name });
+// One for each model that has none; answers how many it made.
+export const createModelProfiles = async () => (await profilePost("models", {})).text();
+export const renameProfile = (id, name) => profilePost("rename", { id, name });
+export const deleteProfile = (id) => profilePost("delete", { id });
 
 // ---- files ----
 

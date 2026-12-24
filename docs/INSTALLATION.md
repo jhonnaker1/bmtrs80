@@ -64,9 +64,16 @@ See [Networking and the web UI](USER_GUIDE.md#networking-and-the-web-ui).
 
 ## Upgrading
 
-Copy the new release's files over the old ones, except for files you have
-changed: `config.txt` and `cmdline.txt` if you edited them. Your settings
-(`bmtrs80.cfg`, `bmtrs80.t8c`, `wpa_supplicant.conf`), your ROMs, disk
+A BMTRS80 with the updater (0.2.0 or later) installs a release zip itself,
+from the web UI's Update page or copied to the card as
+`bmtrs80-update.zip`. It asks before it replaces anything, keeps the files
+you changed and backs up the rest: see [UPDATER.md](UPDATER.md).
+
+By hand, or from 0.1.0: copy the new release's files over the old ones,
+except for files you have changed: `config.txt` and `cmdline.txt` if you
+edited them, and `ld1-531.dsk` and `ld3-531.dsk` in `disks` (LDOS) if you
+saved anything on them. Your settings
+(`bmtrs80.cfg`, `bmtrs80.t8c`, `wpa_supplicant.conf`), your profiles, ROMs, disk
 images and saved states are not in the release zip and stay as they are.
 
 With networking on, a new kernel (`kernel_2712.img` for a Pi 5, 500 or

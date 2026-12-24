@@ -1,5 +1,68 @@
 # Changelog
 
+## 0.2.0 – 2026-12-24
+
+Copy the card's new `config.txt` and `video.txt` along with the kernels.
+
+- Screen captures: Shift+F12, or the web UI, saves the TRS-80's picture as a
+  PNG file in the card's `screencaptures` folder
+- Change disks from the web UI while the TRS-80 runs: put an image in any
+  drive, or take one out, without starting it again
+- Profiles: more than one TRS-80 on the card, each with its own model, disks
+  and SDLTRS settings, from the menu or the web UI; New for Each Model makes
+  one for every model at once, with empty drives, so each starts its own DOS
+- An updater: BMTRS80 installs a release zip itself, from the web UI's
+  Update page or copied to the card as `bmtrs80-update.zip`. It keeps the
+  files you changed, backs up what it replaces and finishes after a power
+  cut (docs/UPDATER.md)
+- Video, Mode in the menu: 720p, 1080p or composite video, kept in the new
+  `video.txt`
+- Network, Sync Time Now: when the clock was last set, and setting it again
+- USB sticks formatted as exFAT
+- Save State and Load State show when each state was saved: on the Pi it was
+  always 1970 (circle-newlib's own fix, from BMAtariST)
+- Folders with many files open faster in the file browsers, BMTRS80's and
+  SDLTRS's: what was read from the card is kept, up to 4 MB (from BMAmiga)
+- DMK disks are read a whole track at a time, not 1 KB at a time with the
+  TRS-80 waiting for each (from BMAmiga)
+- The log has a `card:` line for every 10 seconds in which the card was
+  used: the reads and writes, the time they took and the TRS-80's lowest
+  speed (from BMAtariST)
+- The Pi 4 uses the firmware's display driver for composite video by itself
+- Building BMTRS80 no longer downloads anything from Codeberg: SDLTRS's
+  source is kept in the repository, unmodified, instead of as a submodule
+
+Fixes from BMAtariST, BMAmiga, BMMacintosh, BMDOS, BMA800XL and Circle:
+
+- Changing a Wi-Fi setting in the menu no longer spoils a Wi-Fi key of 64
+  hex digits (it lost its last one and was put in quotes) or a password
+  with a quote in it
+- The picture keeps its shape on displays narrower than 4:3, such as
+  1280x1024 monitors: it was squashed to their width
+- The CRT shader's scanlines no longer vanish where it can't draw as many
+  lines as the display has, as curved and smooth at 1080 lines without the
+  GPU
+- Pi 4 and 5: three picture buffers instead of two, so a frame that is a
+  little late no longer waits for the display, and the picture can't be
+  changed while it is being shown
+- Pi Zero, 2 and 3: 128 MB of GPU memory (`gpu_mem` in `config.txt`), which
+  the CRT shader needs at 1080p
+- Pi Zero, 2 and 3: USB no longer freezes with several keyboards, mice or
+  gamepads on some hubs (Circle)
+- USB devices BMTRS80 has no use for no longer get in the way of others
+  plugged in after them, and unplugging one at the wrong moment no longer
+  stops the Pi 4 and 5 (Circle)
+- HDMI sound keeps its place when the Pi is busy (Circle)
+- Two requests to the Pi's firmware at once, such as the Pi 5's fan reading
+  the temperature, no longer get each other's answers; and Circle's timer
+  can no longer stop for over an hour after losing a tick
+- User Guide: PAL's shape with composite video
+- Tested on a Pi 5 8GB, in two short runs of an earlier build of 0.2.0:
+  games at 100% speed, a screen capture, New for Each Model and switching
+  to one of its profiles, Wi-Fi and the clock. In the PC simulator: 155
+  checks. The rest is not tested on a Pi yet, nor is the Pi 4 with this
+  version
+
 ## 0.1.0 – 2026-11-28
 
 The first BMTRS80: SDLTRS on the Pi, from BMTI994A 0.2.0.

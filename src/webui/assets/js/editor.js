@@ -33,7 +33,7 @@ import { rebootNow } from "./dashboard.js";
 
 // Files the emulator's own menus also write; a menu save overwrites edits
 // made here until the next reboot.
-const MENU_WRITTEN = /^bmtrs80\.cfg$/i;
+const MENU_WRITTEN = /^bmtrs80\.(cfg|t8c)$/i;
 
 // The open editor, or null. Holds everything about the file being edited.
 let session = null;
@@ -66,8 +66,8 @@ function hintFor(name) {
     "file can stop BMTRS80 starting; the previous version is kept as " +
     name + ".bak.";
   if (MENU_WRITTEN.test(name)) {
-    text += " Saving from the emulator's menus before you reboot " +
-      "overwrites your edits.";
+    text += " Changing settings, disks or profiles before you reboot can " +
+      "overwrite your edits.";
   }
   return text;
 }

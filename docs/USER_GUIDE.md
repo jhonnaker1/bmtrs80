@@ -10,7 +10,8 @@ so it starts in a couple of seconds and can be switched off at any time.
 |------------------|-------------------------------------------------------------|
 | `kernel8-rpi4.img`, `kernel_2712.img`, `kernel8-32.img`, `kernel7.img`, `kernel.img` | BMTRS80 for the Pi 4 and Pi 400, the Pi 5, 500 and 500+, the Pi 3 and Zero 2 W, the Pi 2, and the Pi Zero and Zero W |
 | `bootcode.bin`, `start.elf`, `fixup.dat`, `start4.elf`, `fixup4.dat`, `armstub8-rpi4.bin`, `*.dtb`, `overlays/` | Raspberry Pi firmware |
-| `config.txt`     | Raspberry Pi firmware settings: the display mode            |
+| `config.txt`     | Raspberry Pi firmware settings                              |
+| `video.txt`      | The display mode, which `config.txt` includes (written by Video, Mode) |
 | `cmdline.txt`    | BMTRS80's options (see Options)                             |
 | `bmtrs80.cfg`    | Settings changed in BMTRS80's menu (written by BMTRS80)     |
 | `bmtrs80.t8c`    | SDLTRS's settings: the model, the disks, the ROM files and the rest (written the first time, and by Keep These Settings or SDLTRS's menu) |
@@ -21,6 +22,10 @@ so it starts in a couple of seconds and can be switched off at any time.
 | `harddisks/`     | Hard disk images                                            |
 | `states/`        | Saved states                                                |
 | `printer/`       | What the TRS-80 prints                                      |
+| `screencaptures/` | Screen captures (made with the first one)                  |
+| `profiles/`      | Your profiles' settings (see Profiles)                      |
+| `bmtrs80-manifest.txt` | What each release's files are, for the updater (see [UPDATER.md](UPDATER.md)) |
+| `backup/`        | What the updater replaced                                   |
 | `firmware/`      | Wi-Fi firmware                                              |
 | `licenses/`      | The licences of the software in BMTRS80                     |
 
@@ -124,8 +129,8 @@ to `CLOAD` (or `SYSTEM`) from.
 
 ## USB sticks
 
-Disk images, programs and cassettes can also be on USB sticks (FAT32 or
-FAT16, up to three). While one is plugged in, the card's top folder in the
+Disk images, programs and cassettes can also be on USB sticks (FAT32, FAT16
+or exFAT, up to three). While one is plugged in, the card's top folder in the
 menu's file browser has a folder for it: **USB:** for the first stick
 plugged in, then **USB2:** and **USB3:**. Go into it to choose a file on
 the stick; **..** at its top goes back to the card. A stick plugged in
@@ -142,6 +147,38 @@ out of their drives.
 names of the disks in its drives) in one of ten slots, in the card's
 `states` folder; *Load State* brings it back exactly as it was.
 
+## Screen captures
+
+**Shift+F12** saves the TRS-80's picture as a PNG file in the card's
+`screencaptures` folder: `000001-model4p.png`, `000002-model4p.png` and so
+on. It is the picture as SDLTRS draws it, in the monitor's colour, without
+the menu, messages or the CRT effect. The web UI takes them
+too, and shows and downloads them.
+
+## Profiles
+
+A profile is a TRS-80 of its own: its model, SDLTRS's settings, the disks
+in its drives, its joystick, its monitor and whether its DOS goes in drive
+:0. The display, sound and network settings are the same in all of them.
+BMTRS80 starts with one, **Main**, whose settings are `bmtrs80.t8c` and
+`bmtrs80.cfg` in the root of the card.
+
+*Profiles* in the menu has:
+
+- **Switch to**: reboots into another profile. The disks in the drives and
+  the model go with a profile once *Machine*, *Keep These Settings* has
+  saved them; the menu says so before it switches.
+- **New**: a copy of the one running, with a name of its own.
+- **New for Each Model**: a profile for each of the Model I, III, 4 and 4P
+  that has its ROM (the 4P needs none) and no profile yet, so changing
+  models doesn't disturb your settings. They have the settings of the one
+  running, but empty drives, so each starts its own DOS.
+- **Rename** and **Delete**: Main can't be renamed or deleted, nor the
+  profile running deleted. Deleting one leaves the disk images alone.
+
+Each is a folder in `profiles`, with its own `bmtrs80.t8c` and
+`bmtrs80.cfg`. BMTRS80 starts with the profile it last switched to.
+
 ## The menu
 
 **F12** (or a gamepad's Home, or Select and Start together) opens the menu,
@@ -156,18 +193,20 @@ and the TRS-80 stops while it's open. The arrow keys (or the D-pad) move,
 | Reset         | The reset button |
 | Switch the TRS-80 Off and On | Starting it afresh |
 | Machine       | The model, its ROM, turbo, SDLTRS's menu, Keep These Settings |
+| Profiles      | Switch, make, rename and delete profiles |
 | SDLTRS's Menu | SDLTRS's own menu (F7) |
 | Joystick      | What the TRS-80's joystick is |
-| Video         | Screen size, CRT effect, smooth scaling, disk lights, the monitor's colour |
+| Video         | Screen size, the display's mode, CRT effect, smooth scaling, disk lights, the monitor's colour |
 | Sound         | Volume, HDMI or the headphone jack |
-| Network       | Ethernet or Wi-Fi, the web UI |
+| Network       | Ethernet or Wi-Fi, the web UI, the time zone and Sync Time Now |
 | About         | Versions, the machine, the display, how fast the emulation runs |
 
 The menu's last line shows how fast the emulation runs, as a percentage of
 the real machine's speed. Under 100% the Pi can't keep up. *Turbo* runs it
 as fast as the Pi can.
 
-BMTRS80's settings are kept in `bmtrs80.cfg`, SDLTRS's in `bmtrs80.t8c`.
+BMTRS80's settings are kept in `bmtrs80.cfg`, SDLTRS's in `bmtrs80.t8c`
+(in the profile's folder, for a profile other than Main).
 
 ## Keyboard
 
@@ -186,7 +225,7 @@ has them, letters, digits and symbols typed as they are.
 | F7            | SDLTRS's menu                                            |
 | F10           | The reset button; Shift+F10 switches it off and on       |
 | F11           | SDLTRS's list of its keys                                |
-| F12           | BMTRS80's menu                                           |
+| F12           | BMTRS80's menu; Shift+F12 saves a screen capture         |
 
 F8 and F9 (SDLTRS's quit and full screen) do nothing on the Pi. The power
 key (a Pi 400's Fn+F10) shuts down.
@@ -236,10 +275,15 @@ SDLTRS's mouse driver (`xtrsmous`).
 
 SDLTRS draws the screen as the TRS-80 does: 64x16 characters on the Model
 I and III, 80x24 on the Model 4, and its graphics. Its lines are shown
-twice, filling a 4:3 screen as a TRS-80's monitor did. `config.txt` sets
-the display to 720p at 60 Hz; on a Pi 4 or 5 BMTRS80 sets it to 60 Hz
+twice, filling a 4:3 screen as a TRS-80's monitor did. The display is set
+to 720p at 60 Hz; on a Pi 4 or 5 BMTRS80 sets it to 60 Hz
 itself (see [PI4.md](PI4.md)). SDLTRS keeps to the Pi's clock and the
 picture is shown as soon as it is drawn.
+
+*Video*, *Mode* changes the display's mode after a reboot: 720p or 1080p,
+or composite video (below), and on the Pi 5 its resolution. It is kept in
+`video.txt`. A `config.txt` from BMTRS80 0.1.0 sets the mode itself: the
+menu offers to change it, and keeps the old one as `config.txt.bak`.
 
 *Video*, *Monitor* shows the picture as SDLTRS draws it (white on black
 unless its menu says otherwise), or as a green, amber or paper white
@@ -248,23 +292,27 @@ of the screen on and off.
 
 ### Composite video
 
-The Pi Zero, Zero 2 W, 2 and 3 can use a TV or monitor with a composite
-(RCA) input instead of HDMI. This hasn't been tested with BMTRS80 yet. The
-Pi 4 and 5 need HDMI: BMTRS80's display drivers for them are for HDMI only.
+The Pi Zero, Zero 2 W, 2, 3 and the Pi 4 B can use a TV or monitor with a
+composite (RCA) input instead of HDMI. This hasn't been tested with BMTRS80
+yet. The Pi 5 needs HDMI.
 
-1. Connect the video cable: to the Pi 2 and 3's 3.5 mm jack (with a cable
-   made for the Pi: others can have the wires in another order), the Pi
-   Zero's two "TV" pads, or the Zero 2 W's test pads on its underside.
-2. Leave HDMI unplugged: the Pi uses composite when it finds no HDMI display.
-3. The card is set to NTSC. For PAL, change `sdtv_mode=0` to `sdtv_mode=2`
-   in `config.txt`.
+1. With an HDMI display connected, choose *Video*, *Mode*, *Composite NTSC*
+   or *Composite PAL*. Without one, change `sdtv_mode` in `video.txt` in a
+   computer: `0` is NTSC (as the card comes), `2` is PAL; the Pi 4 B also
+   needs the line `enable_tvout=1` there.
+2. Switch off, and connect the video cable: to the Pi 2, 3 and 4's 3.5 mm
+   jack (with a cable made for the Pi: others can have the wires in another
+   order), the Pi Zero's two "TV" pads, or the Zero 2 W's test pads on its
+   underside.
+3. Unplug HDMI and switch on: the Pi uses composite when it finds no HDMI
+   display.
 
-If there is no picture, add `enable_tvout=1` to the end of `config.txt`. If
+If there is no picture, add `enable_tvout=1` to the end of `video.txt`. If
 the edges are cut off, make *Video*, *Screen Size* smaller (90% usually
 does). If the picture is too narrow on NTSC, add `aspect=1.125` to the line
-in `cmdline.txt`.
+in `cmdline.txt`; on PAL, `aspect=0.9375` makes it fill the screen's height.
 
-On the Pi 2 and 3 the sound comes from the same jack; if there is none, add
+On the Pi 2, 3 and 4 the sound comes from the same jack; if there is none, add
 `audio_out=headphones` to `cmdline.txt`. The Pi Zero and Zero 2 W have no
 headphone jack, so they have no sound with composite video.
 
@@ -305,17 +353,26 @@ The web UI has:
   Down** (the Pi halts; switch it off, then on again to restart; a Pi 400
   switches itself off, and its power key starts it again), and **Disable
   Web UI** until the next reboot.
+  It also shows what is in the TRS-80's drives, with a button to **Eject**
+  each, and **Take Screen Capture** saves the TRS-80's picture.
 - **Files**: browse the SD card and USB sticks (a button for each drive
   while a stick is plugged in; reload the page after plugging one in);
   upload (or drag and drop) files into a folder, download, rename, delete,
   and create folders. Clicking a disk image **starts it**: it goes in drive
   :0 and the TRS-80 starts from it; a program (`.cmd`) is run, a cassette
-  goes in the recorder and a saved state (`.t8s`) is loaded.
-  `cmdline.txt`, `config.txt`, `bmtrs80.cfg`, `bmtrs80.t8c` and
+  goes in the recorder and a saved state (`.t8s`) is loaded. An image's
+  **Actions** also put it in a drive **while the TRS-80 runs**, for a game's
+  second disk (the menu closes, if it is open).
+  `cmdline.txt`, `config.txt`, `video.txt`, `bmtrs80.cfg`, `bmtrs80.t8c` and
   `wpa_supplicant.conf` can be **edited** in the browser; changes take
   effect after a reboot, and the previous version is kept as `.bak`.
+- **Screen Captures**: see, download and delete them, or take one.
+- **Profiles**: switch to one (the Pi reboots), make, rename and delete
+  them, and edit their settings.
+- **Update**: installs a BMTRS80 release zip that you downloaded (see
+  [UPDATER.md](UPDATER.md)).
 
-Uploads can't overwrite `cmdline.txt`, `config.txt` or `wpa_supplicant.conf`
+Uploads can't overwrite `cmdline.txt`, `config.txt`, `video.txt` or `wpa_supplicant.conf`
 (edit them instead), or anything in `firmware`. Everything else, including
 the kernels, can be replaced, so a new build of BMTRS80 can be uploaded and
 started with **Reboot**. A mistake in `cmdline.txt` or `config.txt` can stop
@@ -328,7 +385,8 @@ The web UI is open to anyone on your network. To protect it with a PIN, set
 
 The network also sets the Pi's clock, so files saved on the card get the
 right date and time. Set `timezone` to your offset from UTC in minutes, for
-example `timezone=600` for UTC+10.
+example `timezone=600` for UTC+10. *Network*, *Sync Time Now* shows when the
+clock was last set, and sets it again.
 
 ## Options
 
@@ -347,8 +405,8 @@ SDLTRS's documentation for them).
 | `crt_shader`        | `0`, `1`                     | `0`      | CRT look (scanlines) from BMC64 |
 | `crt_curvature`     | `0`, `1`                     | `0`      | With `crt_shader`, a curved screen |
 | `crt_gpu`           | `0`, `1`                     | `1`      | Pi 4 and 5: the 3D GPU draws the smooth and CRT pictures; `0` has the ARM draw them (see [PI4.md](PI4.md)) |
-| `resolution`        | `auto`, `1920x1080`, `1280x720` | `auto` | Pi 5 only, with `video_driver=kms`: the display's resolution; `auto` keeps the one the firmware chose (the Pi 5's firmware ignores `hdmi_mode`) |
-| `video_driver`      | `kms`, `hvs`, `firmware`     | `kms`    | Pi 4 and 5: `kms` runs the display at 60 Hz; `hvs` leaves the mode set in `config.txt`; `firmware` uses the firmware's framebuffer, if the others give trouble (see [PI4.md](PI4.md) and [PI5.md](PI5.md)) |
+| `resolution`        | `auto`, `1920x1080`, `1280x720` | `auto` | Pi 5 only (Video, Mode), with `video_driver=kms`: the display's resolution; `auto` keeps the one the firmware chose (the Pi 5's firmware ignores `hdmi_mode`) |
+| `video_driver`      | `kms`, `hvs`, `firmware`     | `kms`    | Pi 4 and 5: `kms` runs the display at 60 Hz; `hvs` leaves the mode set in `video.txt`; `firmware` uses the firmware's framebuffer, if the others give trouble (see [PI4.md](PI4.md) and [PI5.md](PI5.md)) |
 | `palette`           | `0` to `3`                   | `0`      | The monitor (Video, Monitor): as SDLTRS draws it, green, amber, paper white |
 | `volume`            | 0 to 100                     | `100`    | Sound volume |
 | `audio_out`         | `auto`, `hdmi`, `headphones` | `auto`   | Where the sound goes (`auto`: HDMI, or the headphone jack if the display takes no sound) |
@@ -395,7 +453,8 @@ another Model 4 disk) in drive :0 and switch it off and on.
 2011. Type an earlier one.
 
 **No picture**: uncomment `hdmi_safe=1` in `config.txt`. If that works, your
-display doesn't accept 720p at 60 Hz; try another `hdmi_mode`.
+display doesn't accept 720p at 60 Hz; try another *Video*, *Mode*, or another
+`hdmi_mode` in `video.txt`.
 
 **No sound over HDMI**: try `hdmi_drive=2` in `config.txt`, or
 `audio_out=hdmi` in `cmdline.txt`.

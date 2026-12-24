@@ -6,7 +6,7 @@ The original copyright, license, and attribution notices supplied with these com
 
 ## SDLTRS
 
-BMTRS80 incorporates [SDLTRS](https://codeberg.org/JenGun/SDLTRS), the TRS-80 Model I/III/4/4P emulator by Jens Guenther, from Mark Grebe's SDL port of Tim Mann's [xtrs](https://tim-mann.org/xtrs.html), under the BSD 2-Clause licence, with xtrs's notices (Clarendon Hill Software's and Timothy P. Mann's, an MIT-style licence). The `third_party/sdltrs` submodule is SDLTRS's Codeberg repository at commit `783d52e` (2026-11-23, after release 1.2.35).
+BMTRS80 incorporates [SDLTRS](https://codeberg.org/JenGun/SDLTRS), the TRS-80 Model I/III/4/4P emulator by Jens Guenther, from Mark Grebe's SDL port of Tim Mann's [xtrs](https://tim-mann.org/xtrs.html), under the BSD 2-Clause licence, with xtrs's notices (Clarendon Hill Software's and Timothy P. Mann's, an MIT-style licence). [`third_party/sdltrs`](../third_party/sdltrs/) has a copy of its source and licences, so that a build needs nothing from Codeberg: SDLTRS's repository at commit `783d52e` (2026-11-23, after release 1.2.35).
 
 BMTRS80 builds SDLTRS's sources unmodified, as its SDL 1.2 version without X, without its `main.c`, its Z80 debugger and its X11 clipboard code ([`src/port/sdltrs.mk`](../src/port/sdltrs.mk)), against an SDL 1.2 header of BMTRS80's own ([`src/port/compat/SDL.h`](../src/port/compat/SDL.h), with SDL 1.2's names and values) implemented by [`src/port/sdl_shim.c`](../src/port/sdl_shim.c). The menu's font ([`src/port/font_trs.h`](../src/port/font_trs.h)) is the Model 4's characters from SDLTRS's `trs_chars.c`.
 
@@ -19,6 +19,10 @@ Tandy's ROMs (Microsoft's BASIC is in them) are not included: the user supplies 
 LDOS 5.3.1 for the Model I and III (`ld1-531.zip`, `ld3-531.zip` from [Tim Mann's Misosys page](https://tim-mann.org/misosys.html)) is on the SD card, in its `disks` folder (kept in [`third_party/ldos`](../third_party/ldos/README.md); [`tools/get_ldos.sh`](../tools/get_ldos.sh) checks it): Roy Soltoff and William Schroeder each grant free permission to everyone to download, use and redistribute it, provided their notice is retained; it is in [`licenses/ldos.txt`](../sdcard/licenses/README.txt) on the card.
 
 LS-DOS 6.3.1 for the Model 4 is not included. Roy Soltoff and William Schroeder let anyone download, use and redistribute it ([Tim Mann's Misosys page](https://tim-mann.org/misosys.html)), but its disk image also has Microsoft's Model 4 BASIC and the Model 4P's `MODELA/III` file (with Microsoft's Model III BASIC), which they don't own. The PC tests fetch it from Tim Mann's site to boot it.
+
+## zlib
+
+BMTRS80 uses [zlib](https://zlib.net) 1.3.1 by Jean-loup Gailly and Mark Adler, unmodified, for its screen captures (PNG files) and the release zips its updater reads, under the zlib licence. The `third_party/zlib` submodule is [its repository](https://github.com/madler/zlib) at that release; its notice is in [`sdcard/licenses/zlib.txt`](../sdcard/licenses/zlib.txt).
 
 ## BMTI994A
 
@@ -39,6 +43,10 @@ BMApple2 is based on [BMCoco](https://github.com/jhonnaker1/bmcoco), the bare me
 ## BMA800XL
 
 BMCoco is a fork of [BMA800XL](https://github.com/aminch/bma800xl), the bare metal Atari 800XL emulator for the Raspberry Pi, under the GNU General Public License version 3. Its kernel, display, sound, network and web UI code is used here, including its Raspberry Pi 4 and Pi 5 display, sound and GPU drivers, merged up to BMA800XL 1.4.7 (through BMAtariST).
+
+## BMAmiga
+
+BMTRS80's screen captures, profiles, updater, video mode menu and the web UI's pages for them are adapted from [BMAmiga](https://github.com/jhonnaker1/bmamiga), the bare metal Amiga emulator for the Raspberry Pi, and [BMA800XL](https://github.com/aminch/bma800xl) (the updater from [BMC64](https://github.com/randyrossi/bmc64)), under the GNU General Public License version 3.
 
 ## circle-stdlib
 

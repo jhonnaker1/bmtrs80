@@ -42,12 +42,12 @@ sudo apt install build-essential git curl unzip python3 gdb strace
 **macOS**: install Xcode's command line tools (`xcode-select --install`),
 which include `clang`, `make`, `git` and the `lldb` debugger.
 
-Get the source, with SDLTRS (a git submodule):
+Get the source, with zlib (a git submodule):
 
 ```
 git clone https://github.com/jhonnaker1/bmtrs80
 cd bmtrs80
-git submodule update --init third_party/sdltrs
+git submodule update --init third_party/zlib
 ```
 
 (`git clone --recursive` works too, but also fetches circle-stdlib, which

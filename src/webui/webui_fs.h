@@ -32,6 +32,8 @@
 #ifndef _webui_fs_h
 #define _webui_fs_h
 
+#include <circle/types.h>
+
 class CSocket;
 
 // GET /api/volumes  -> JSON list of browsable volumes with size/free.
@@ -86,5 +88,15 @@ void WebUiFsRename(CSocket *socket, const char *query);
 // be started: a disk image, put in the drive that boots it, and the
 // machine restarted. Answers 202 once queued; the outcome isn't reported.
 void WebUiFsAutostart(CSocket *socket, const char *query);
+
+// The file a query's vol and path name, as the emulator opens it
+// ("SD:/disks/x.dsk"), into OUT. FALSE if there is no such file, with the
+// response sent.
+boolean WebUiFsImagePath(CSocket *socket, const char *query, char *out,
+                         unsigned size);
+
+// Sends JSON from the emulator, whose file names are as FatFs has them
+// (CP850), in UTF-8.
+void WebUiFsSendJson(CSocket *socket, const char *json);
 
 #endif

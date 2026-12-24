@@ -42,6 +42,10 @@
 #include "../host.h"
 #include "bmtrs80.h"
 #include "osd.h"
+#include "profiles.h"
+#include "screen_capture.h"
+#include "webjob.h"
+#include "../update/update.h"
 
 /* ---- Settings ---------------------------------------------------------------- */
 
@@ -60,7 +64,7 @@ void bmtrs80_card_path(char *path, unsigned size, const char *dir, const char *n
 
 int bmtrs80_setting_on(const char *name, int default_value)
 {
-	const char *value = host_option(name, NULL);
+	const char *value = bmtrs80_option(name, NULL);
 	if (value == NULL || *value == '\0')
 		return default_value;
 	return strcmp(value, "1") == 0 || strcmp(value, "on") == 0
@@ -69,7 +73,7 @@ int bmtrs80_setting_on(const char *name, int default_value)
 
 void bmtrs80_save_setting(const char *name, const char *value)
 {
-	if (!host_option_set(name, value) || !host_options_save())
+	if (!bmtrs80_option_save(name, value))
 		printf("BMTRS80: cannot save %s= in bmtrs80.cfg\n", name);
 }
 
@@ -81,6 +85,7 @@ void bmtrs80_save_setting(const char *name, const char *value)
 static uint16_t *fb_pixels;
 static int fb_pitch_px;
 static int osd_view;
+static int updating;            /* the updater's screen (src/update/) */
 
 static double refresh_rate = 60.0;
 static double machine_rate;     /* the rate the mode was set for */
@@ -95,6 +100,10 @@ static void apply_view(void)
 {
 	int w, h;
 	double aspect;
+	if (updating) {
+		host_video_set_view(0, 0, 640, 480, 640.0 / 480.0);
+		return;
+	}
 	if (osd_view) {
 		host_video_set_view(0, 0, 640, 460, 640.0 / 460.0);
 		return;
@@ -381,9 +390,27 @@ void bmtrs80_sdltrs_menu(void)
 	bmtrs80_screen_copy(TRUE);
 }
 
+const char *bmtrs80_cassette(void)
+{
+	const char *name = trs_cassette_getfilename();
+	return name != NULL ? name : "";
+}
+
+int bmtrs80_write_t8c(const char *path)
+{
+	return trs_write_config_file(path) == 0;
+}
+
 int bmtrs80_save_sdltrs_settings(void)
 {
-	return trs_write_config_file(config_path) == 0 ? 0 : -1;
+	return bmtrs80_write_t8c(config_path) ? 0 : -1;
+}
+
+void bmtrs80_t8c_changed(void)
+{
+	bmtrs80_t8c_path(config_path, sizeof config_path);
+	/* SDLTRS's own menu writes there too. */
+	snprintf(trs_config_file, FILENAME_MAX, "%s", config_path);
 }
 
 int bmtrs80_turbo(void)
@@ -521,14 +548,10 @@ static int has_ext(const char *path, const char *ext)
    saved state is loaded. */
 static void autostart(const char *path)
 {
-	static char usb_path[620];
-	/* A file on a USB stick comes as the stick's own path ("USB:/x.dsk");
-	   it goes in as the card's folder for the stick ("/USB:/x.dsk",
-	   fswrap.c), as the menu has it. */
-	if (path[0] != '/' && strncasecmp(path, "USB", 3) == 0 && strchr(path, ':') != NULL) {
-		snprintf(usb_path, sizeof usb_path, "/%s", path);
-		path = usb_path;
-	}
+	static char buf[620];
+	/* A file on a USB stick goes in as the card's folder for the stick
+	   ("/USB:/x.dsk", fswrap.c), as the menu has it. */
+	path = bmtrs80_menu_path(path, buf, sizeof buf);
 	printf("Web UI: starting %s\n", path);
 	if (has_ext(path, ".dsk") || has_ext(path, ".dmk") || has_ext(path, ".jv1")
 	    || has_ext(path, ".jv3")) {
@@ -595,7 +618,8 @@ void emu_autostart_interrupt(const char *path)
 
 int bmtrs80_pending_requests(void)
 {
-	return request_power >= 0 || request_coldstart || request_autostart;
+	return request_power >= 0 || request_coldstart || request_autostart
+	       || bmtrs80_job_pending();
 }
 
 static void power(int off)
@@ -620,6 +644,7 @@ static void handle_requests(void)
 		printf("Web UI: restart\n");
 		bmtrs80_reset(TRUE);
 	}
+	bmtrs80_do_jobs(JOBS_RUNNING);
 	if (request_power >= 0) {
 		int off = request_power;
 		request_power = -1;
@@ -627,17 +652,34 @@ static void handle_requests(void)
 	}
 }
 
+/* The updater takes the screen, or gives it back. */
+void bmtrs80_updating(int on)
+{
+	updating = on;
+	clear_framebuffer();
+	apply_view();
+}
+
 static double last_sync_time;
 
 void bmtrs80_idle(void)
 {
 	double now = host_time();
+	if (updating) {
+		bmtrs80_refuse_captures();
+		bmtrs80_do_jobs(JOBS_UPDATING);
+		if (request_power >= 0)
+			power(request_power);
+		return;
+	}
 	bmtrs80_feed_silence();
 	if (now - last_sync_time >= 1.0) {
 		last_sync_time = now;
 		sync_files();
 		bmtrs80_check_usb_sticks();
 	}
+	bmtrs80_refuse_captures();
+	bmtrs80_do_jobs(JOBS_MENU);
 	if (request_power >= 0)
 		handle_requests();
 }
@@ -710,6 +752,47 @@ static void show(void)
 	host_video_present(FALSE);
 }
 
+/* The SD card and USB sticks, every 10 s in which they were read or written
+   (circle_fatfs_sectorcache_patch.diff; not in the PC simulator). The TRS-80
+   waits for each read and write, and a small write takes a card about as
+   long as a much bigger one, so those of one sector are counted. The log's
+   own few writes don't make a line by themselves, or it would never stop.
+   From BMAtariST. */
+#ifndef BMTRS80_HOST_LIBC
+void fatfs_disk_stats(unsigned long long stats[9]);
+
+static void report_card(double now)
+{
+	static unsigned long long last[9];
+	static double since;
+	static int slowest_second = 1000;
+	unsigned long long total[9], d[9];
+	int i;
+	if (speed_percent > 0 && speed_percent < slowest_second)
+		slowest_second = speed_percent;
+	if (now - since < 10.0)
+		return;
+	fatfs_disk_stats(total);
+	for (i = 0; i < 9; i++) {
+		d[i] = total[i] - last[i];
+		last[i] = total[i];
+	}
+	if (d[2] != 0 || d[4] > 10)
+		printf("card: %llu reads (%llu cached), %llu KB in %.2f s; "
+		       "%llu writes (%llu of one sector), %llu KB in %.2f s, slowest %.0f ms; "
+		       "TRS-80 at %d%% or more\n",
+		       d[0], d[1], d[2] / 2, d[3] / 1e6,
+		       d[4], d[5], d[6] / 2, d[7] / 1e6, total[8] / 1e3, slowest_second);
+	since = now;
+	slowest_second = 1000;
+}
+#else
+static void report_card(double now)
+{
+	(void) now;
+}
+#endif
+
 static void once_a_second(void)
 {
 	double now = host_time();
@@ -733,6 +816,7 @@ static void once_a_second(void)
 	t_at_second = z80_state.t_count;
 	match_display_rate();
 	sync_files();
+	report_card(now);
 	bmtrs80_check_usb_sticks();
 	show_network_address();
 }
@@ -814,12 +898,16 @@ void bmtrs80_poll(int menu_ok)
 	if (bmtrs80_read_input())
 		menu_pending = TRUE;
 	once_a_second();
+	if (!osd_view && bmtrs80_do_captures())
+		pace_restart = TRUE;
 	if (menu_ok && !in_menu) {
 		if (menu_pending) {
 			menu_pending = FALSE;
 			open_menu();
 		}
 		handle_requests();
+	} else {
+		bmtrs80_do_jobs(JOBS_MENU);   /* SDLTRS's menu is open */
 	}
 	host_yield();
 }
@@ -896,6 +984,7 @@ void bmtrs80_main(void)
 			host_sleep_us(1000000);
 	}
 	fb_pitch_px = pitch / 2;
+	bmtrs80_profiles_start();
 	clear_framebuffer();
 	bmtrs80_screen_init(fb_pixels, fb_pitch_px);
 	apply_view();
@@ -903,10 +992,14 @@ void bmtrs80_main(void)
 	measure_refresh_rate();
 	machine_rate = TRS80_RATE;
 
+	/* An update waiting on the card shows its screen before the TRS-80
+	   starts, and reboots if it is installed (src/update/). */
+	update_run_if_pending();
+
 	bmtrs80_sound_open();
 	bmtrs80_roms_prepare();
 
-	bmtrs80_card_path(config_path, sizeof config_path, "", "bmtrs80.t8c");
+	bmtrs80_t8c_path(config_path, sizeof config_path);
 	if (access(config_path, R_OK) != 0)
 		write_first_config();
 	argv[0] = "bmtrs80";
@@ -923,6 +1016,8 @@ void bmtrs80_main(void)
 	power_on();
 	apply_view();
 	printf("BMTRS80: %s\n", bmtrs80_machine_text());
+	if (bmtrs80_profiles_message()[0] != '\0')
+		osd_notify(bmtrs80_profiles_message());
 
 	last_second = host_time();
 	t_at_second = z80_state.t_count;
