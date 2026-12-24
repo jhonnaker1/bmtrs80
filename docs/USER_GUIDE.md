@@ -246,6 +246,28 @@ unless its menu says otherwise), or as a green, amber or paper white
 monitor. *Show Disk Lights* turns SDLTRS's disk drive lights at the bottom
 of the screen on and off.
 
+### Composite video
+
+The Pi Zero, Zero 2 W, 2 and 3 can use a TV or monitor with a composite
+(RCA) input instead of HDMI. This hasn't been tested with BMTRS80 yet. The
+Pi 4 and 5 need HDMI: BMTRS80's display drivers for them are for HDMI only.
+
+1. Connect the video cable: to the Pi 2 and 3's 3.5 mm jack (with a cable
+   made for the Pi: others can have the wires in another order), the Pi
+   Zero's two "TV" pads, or the Zero 2 W's test pads on its underside.
+2. Leave HDMI unplugged: the Pi uses composite when it finds no HDMI display.
+3. The card is set to NTSC. For PAL, change `sdtv_mode=0` to `sdtv_mode=2`
+   in `config.txt`.
+
+If there is no picture, add `enable_tvout=1` to the end of `config.txt`. If
+the edges are cut off, make *Video*, *Screen Size* smaller (90% usually
+does). If the picture is too narrow on NTSC, add `aspect=1.125` to the line
+in `cmdline.txt`.
+
+On the Pi 2 and 3 the sound comes from the same jack; if there is none, add
+`audio_out=headphones` to `cmdline.txt`. The Pi Zero and Zero 2 W have no
+headphone jack, so they have no sound with composite video.
+
 ## Networking and the web UI
 
 BMTRS80 can join your network over Ethernet or Wi-Fi and serve a web page
